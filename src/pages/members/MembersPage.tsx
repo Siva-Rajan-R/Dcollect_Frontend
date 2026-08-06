@@ -209,7 +209,7 @@ export default function MembersPage() {
   useEffect(() => { fetchAll() }, [workspaceId])
 
   const currentUserId = currentUser?.id || currentUser?._id
-  const isOwner = members.find(m => m.user_id === currentUserId)?.role === "Owner"
+  const isOwner = members.find(m => String(m.user_id) === String(currentUserId))?.role?.toLowerCase() === "owner"
   const pendingCount = invitations.filter(i => i.status === "pending").length
 
   // Inject tab switcher into the top header bar

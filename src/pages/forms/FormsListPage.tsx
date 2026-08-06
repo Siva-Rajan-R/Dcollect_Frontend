@@ -25,7 +25,7 @@ export default function FormsListPage() {
 
   const workspaceId = localStorage.getItem("workspaceId")
   const [workspaceName, setWorkspaceName] = useState<string>("")
-  const [userRole, setUserRole] = useState<string>("Viewer")
+  const [userRole, setUserRole] = useState<string>("Owner")
 
   useEffect(() => {
     if (userRole !== "Viewer") {
@@ -34,7 +34,7 @@ export default function FormsListPage() {
           className="bg-blue-600 hover:bg-blue-700 text-white flex items-center shadow-sm h-8 text-xs font-semibold"
           onClick={() => navigate("/forms/new")}
         >
-          <Plus className="mr-1.5 h-3.5 w-3.5" /> Add New Form
+          <Plus className="mr-1.5 h-3.5 w-3.5" /> Create Form
         </Button>
       )
     } else {
@@ -49,6 +49,7 @@ export default function FormsListPage() {
       try {
         const token = localStorage.getItem("token")
         
+        let wsOwnerId = ""
         // Fetch workspace name
         const res = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}`, {
           headers: { Authorization: `Bearer ${token}` }
@@ -56,6 +57,7 @@ export default function FormsListPage() {
         if (res.ok) {
           const data = await res.json()
           setWorkspaceName(data.name)
+          wsOwnerId = data.owner_id
         }
 
         // Fetch current user
@@ -67,13 +69,18 @@ export default function FormsListPage() {
         const userData = await userRes.json()
         const currentUserId = userData.id || userData._id
 
+        if (wsOwnerId && String(wsOwnerId) === String(currentUserId)) {
+          setUserRole("Owner")
+          return
+        }
+
         // Fetch members to check role
         const membersRes = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}/members`, {
           headers: { Authorization: `Bearer ${token}` }
         })
         if (membersRes.ok) {
           const membersData = await membersRes.json()
-          const myRecord = membersData.find((m: any) => m.user_id === currentUserId)
+          const myRecord = membersData.find((m: any) => String(m.user_id) === String(currentUserId))
           if (myRecord) {
             setUserRole(myRecord.role)
           }

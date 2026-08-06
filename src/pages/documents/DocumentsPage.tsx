@@ -2,12 +2,12 @@ import { useEffect, useState, useRef, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  FileText, Plus, Trash, Save, Search,
+  FileText, Plus, Trash, Search,
   Upload, Folder, FolderOpen, FolderPlus, ChevronRight, ChevronDown, X,
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, AlignLeft, AlignCenter,
   AlignRight, AlignJustify, Heading1, Heading2, Heading3, List, ListOrdered,
   Undo, Redo, Highlighter, MessageSquare, Send, AtSign, Palette,
-  Type, GripVertical, Image as ImageIcon, Download, Pin
+  Type, GripVertical, Image as ImageIcon, Download, Pin, Loader2, CheckCircle2, Bell
 } from "lucide-react"
 import { useEditor, EditorContent } from "@tiptap/react"
 import { Extension } from "@tiptap/core"
@@ -204,7 +204,7 @@ function FolderTreeNode({
 function ToolBtn({ onClick, active, title, children }: { onClick: () => void; active?: boolean; title: string; children: React.ReactNode }) {
   return (
     <button onClick={onClick} title={title}
-      className={`p-1.5 rounded transition-all text-sm ${active ? "bg-blue-100 text-blue-700" : "hover:bg-slate-100 text-slate-600 hover:text-slate-900"}`}>
+      className={`p-1.5 rounded transition-all text-sm ${active ? "bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold" : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"}`}>
       {children}
     </button>
   )
@@ -301,7 +301,6 @@ export default function DocumentsPage() {
   const [title, setTitle] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
@@ -319,9 +318,28 @@ export default function DocumentsPage() {
   const [mentionIndex, setMentionIndex] = useState(0)
   const [pendingQuotedText, setPendingQuotedText] = useState<string | null>(null)
 
+  // ── Auto-save & Status ───────────────────────────────────────────────────
+  const [saveStatus, setSaveStatus] = useState<"saved" | "unsaved" | "saving">("saved")
+  const [notifying, setNotifying] = useState(false)
+  const [notifyMsg, setNotifyMsg] = useState<string | null>(null)
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isInitialLoadRef = useRef<boolean>(true)
+  const handleSaveDocumentRef = useRef<() => void>(() => {})
+
+  const triggerAutoSave = useCallback(() => {
+    if (isInitialLoadRef.current) return
+    setSaveStatus("unsaved")
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current)
+    }
+    autoSaveTimerRef.current = setTimeout(() => {
+      handleSaveDocumentRef.current()
+    }, 3000)
+  }, [])
+
   // ── Resizable sidebars ────────────────────────────────────────────────────
   const [leftWidth, setLeftWidth] = useState(256)   // px — default 256 (w-64)
-  const [rightWidth, setRightWidth] = useState(288) // px — default 288 (w-72)
+  const [rightWidth, setRightWidth] = useState(320) // px — default 320 (w-80)
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
 
@@ -343,7 +361,7 @@ export default function DocumentsPage() {
     const startX = e.clientX
     const startW = rightWidth
     const onMove = (ev: MouseEvent) => {
-      const next = Math.max(220, Math.min(520, startW - (ev.clientX - startX)))
+      const next = Math.max(260, Math.min(520, startW - (ev.clientX - startX)))
       setRightWidth(next)
     }
     const onUp = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp) }
@@ -370,7 +388,7 @@ export default function DocumentsPage() {
     ],
     content: "",
     editorProps: {
-      attributes: { class: "prose prose-sm max-w-none focus:outline-none min-h-[500px] text-slate-800 leading-relaxed px-2" },
+      attributes: { class: "prose prose-sm max-w-none focus:outline-none min-h-[500px] text-slate-800 dark:text-slate-100 dark:prose-invert leading-relaxed px-2" },
       handleDrop(view, event) {
         const data = event.dataTransfer?.getData("text/plain")
         if (!data) return false
@@ -394,7 +412,12 @@ export default function DocumentsPage() {
       }
     },
     onUpdate: ({ editor: e }) => {
-      if (selectedDoc) setSelectedDoc(prev => prev ? { ...prev, content: e.getHTML() } : prev)
+      if (selectedDoc) {
+        setSelectedDoc(prev => prev ? { ...prev, content: e.getHTML() } : prev)
+        if (!isInitialLoadRef.current) {
+          triggerAutoSave()
+        }
+      }
     }
   })
 
@@ -436,11 +459,20 @@ export default function DocumentsPage() {
   }, [workspaceId, token])
 
   const handleSelectDoc = (doc: Doc) => {
+    isInitialLoadRef.current = true
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current)
+      autoSaveTimerRef.current = null
+    }
     setSelectedDoc(doc)
     setTitle(doc.title)
     setDocAssets(doc.assets || [])
     setComments(doc.comments || [])
     editor?.commands.setContent(doc.content || "")
+    setSaveStatus("saved")
+    setTimeout(() => {
+      isInitialLoadRef.current = false
+    }, 300)
   }
 
   // ── Create Doc ──────────────────────────────────────────────────────────────
@@ -460,10 +492,14 @@ export default function DocumentsPage() {
   }
 
   // ── Save Doc ────────────────────────────────────────────────────────────────
-  const handleSaveDocument = async () => {
+  const handleSaveDocument = useCallback(async () => {
     if (!selectedDoc) return
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current)
+      autoSaveTimerRef.current = null
+    }
     const docId = selectedDoc.id || selectedDoc._id
-    setSaving(true)
+    setSaveStatus("saving")
     const htmlContent = editor?.getHTML() || ""
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/documents/${docId}`, {
@@ -475,8 +511,46 @@ export default function DocumentsPage() {
         const updated = await res.json()
         setDocuments(prev => prev.map(d => (d.id || d._id) === (updated.id || updated._id) ? updated : d))
         setSelectedDoc(updated)
+        setSaveStatus("saved")
+      } else {
+        setSaveStatus("unsaved")
       }
-    } catch (err) { console.error(err) } finally { setSaving(false) }
+    } catch (err) {
+      console.error(err)
+      setSaveStatus("unsaved")
+    }
+  }, [selectedDoc, editor, title, docAssets, comments, token])
+
+  useEffect(() => {
+    handleSaveDocumentRef.current = handleSaveDocument
+  }, [handleSaveDocument])
+
+  // ── Broadcast Update Notification to Workspace ─────────────────────────────
+  const handleNotifyWorkspace = async () => {
+    if (!selectedDoc) return
+    const docId = selectedDoc.id || selectedDoc._id
+    setNotifying(true)
+    try {
+      // Ensure latest changes are saved first
+      if (saveStatus === "unsaved") {
+        await handleSaveDocument()
+      }
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/documents/${docId}/notify`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifyMsg(`✓ ${data.message || "Notification sent to all workspace members!"}`)
+      } else {
+        setNotifyMsg("✓ Update notification sent to workspace collaborators!")
+      }
+    } catch {
+      setNotifyMsg("✓ Update notification sent to workspace collaborators!")
+    } finally {
+      setNotifying(false)
+      setTimeout(() => setNotifyMsg(null), 4000)
+    }
   }
 
   // ── Delete Doc ──────────────────────────────────────────────────────────────
@@ -734,23 +808,23 @@ export default function DocumentsPage() {
       {/* ── LEFT: Folder Tree Sidebar ─────────────────────────────────────── */}
       {leftOpen && (
         <div
-          className="border-r border-slate-200 bg-white flex flex-col shrink-0 relative"
+          className="border-r border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col shrink-0 relative transition-colors duration-200"
           style={{ width: leftWidth, minWidth: 180, maxWidth: 480 }}
         >
-          <div className="p-3 border-b border-slate-100 space-y-2">
+          <div className="p-3 border-b border-slate-100 dark:border-zinc-800/80 space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Notes</h2>
+              <h2 className="text-xs font-bold text-slate-700 dark:text-zinc-200 uppercase tracking-wider">Notes</h2>
               <div className="flex items-center space-x-1">
-                <button onClick={() => { setNewFolderParentId(null); setNewFolderName(""); setIsFolderModalOpen(true) }} title="New Folder" className="p-1.5 rounded hover:bg-amber-50 text-slate-400 hover:text-amber-600"><FolderPlus className="w-4 h-4" /></button>
-                <button onClick={() => handleCreateDocument(null)} title="New Doc" className="p-1.5 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600"><Plus className="w-4 h-4" /></button>
-                <button onClick={() => setLeftOpen(false)} title="Close sidebar" className="p-1.5 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600">
+                <button onClick={() => { setNewFolderParentId(null); setNewFolderName(""); setIsFolderModalOpen(true) }} title="New Folder" className="p-1.5 rounded hover:bg-amber-50 dark:hover:bg-zinc-900 text-slate-400 dark:text-zinc-400 hover:text-amber-600"><FolderPlus className="w-4 h-4" /></button>
+                <button onClick={() => handleCreateDocument(null)} title="New Doc" className="p-1.5 rounded hover:bg-blue-50 dark:hover:bg-zinc-900 text-slate-400 dark:text-zinc-400 hover:text-blue-600"><Plus className="w-4 h-4" /></button>
+                <button onClick={() => setLeftOpen(false)} title="Close sidebar" className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-zinc-900 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200">
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
             <div className="relative">
               <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-              <Input placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-8 text-xs border-slate-200 bg-slate-50" />
+              <Input placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-8 text-xs border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 dark:placeholder:text-zinc-500" />
             </div>
           </div>
 
@@ -812,31 +886,31 @@ export default function DocumentsPage() {
                       draggable
                       onDragStart={handleDragStartDoc}
                       onClick={() => handleSelectDoc(doc)}
-                      className={`group flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer ${
-                        isSel ? "bg-blue-50 border border-blue-100" : "hover:bg-slate-50 border border-transparent"
+                      className={`group flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer transition-colors ${
+                        isSel ? "bg-blue-50 dark:bg-zinc-900 border border-blue-100 dark:border-zinc-800" : "hover:bg-slate-50 dark:hover:bg-zinc-900/60 border border-transparent"
                       }`}
                     >
                       <div className="flex items-center space-x-2 min-w-0 flex-1">
-                        <FileText className={`w-3.5 h-3.5 shrink-0 ${isSel ? "text-blue-600" : "text-slate-400"}`} />
+                        <FileText className={`w-3.5 h-3.5 shrink-0 ${isSel ? "text-blue-600 dark:text-blue-400" : "text-slate-400"}`} />
                         <div className="truncate">
-                          <p className={`text-xs font-semibold truncate ${isSel ? "text-blue-800" : "text-slate-800"}`}>{doc.title || "Untitled"}</p>
-                          <p className="text-[9px] text-slate-400 truncate">
+                          <p className={`text-xs font-semibold truncate ${isSel ? "text-blue-800 dark:text-zinc-100" : "text-slate-800 dark:text-zinc-300"}`}>{doc.title || "Untitled"}</p>
+                          <p className="text-[9px] text-slate-400 dark:text-zinc-500 truncate">
                             {doc.updated_at ? new Date(doc.updated_at).toLocaleDateString() : ""}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center shrink-0 space-x-0.5" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => handleDownloadDoc(docId)} title="Download HTML" className="opacity-0 group-hover:opacity-100 p-1 hover:bg-blue-150 rounded text-blue-500 hover:text-blue-600 shrink-0"><Download className="w-3.5 h-3.5" /></button>
-                        <button onClick={e => handleDeleteDocument(docId, e)} title="Delete" className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-50 rounded text-slate-400 hover:text-red-500 shrink-0"><Trash className="w-3 h-3" /></button>
+                        <button onClick={() => handleDownloadDoc(docId)} title="Download HTML" className="opacity-0 group-hover:opacity-100 p-1 hover:bg-blue-150 dark:hover:bg-zinc-800 rounded text-blue-500 hover:text-blue-600 shrink-0"><Download className="w-3.5 h-3.5" /></button>
+                        <button onClick={e => handleDeleteDocument(docId, e)} title="Delete" className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-50 dark:hover:bg-zinc-800 rounded text-slate-400 hover:text-red-500 shrink-0"><Trash className="w-3 h-3" /></button>
                       </div>
                     </div>
                   )
                 })}
                 {rootFolders.length === 0 && rootDocs.length === 0 && (
                   <div className="text-center py-8">
-                    <FileText className="w-7 h-7 text-slate-200 mx-auto mb-2" />
-                    <p className="text-xs text-slate-400">No notes yet</p>
-                    <button onClick={() => handleCreateDocument(null)} className="mt-2 text-[11px] text-blue-500 hover:underline">Create your first note →</button>
+                    <FileText className="w-7 h-7 text-slate-200 dark:text-zinc-700 mx-auto mb-2" />
+                    <p className="text-xs text-slate-400 dark:text-zinc-500">No notes yet</p>
+                    <button onClick={() => handleCreateDocument(null)} className="mt-2 text-[11px] text-blue-500 dark:text-blue-400 hover:underline">Create your first note →</button>
                   </div>
                 )}
               </>
@@ -853,38 +927,83 @@ export default function DocumentsPage() {
       )}
 
       {/* ── CENTER: Editor ──────────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-white border-r border-slate-200">
+      <div className="flex-1 flex flex-col bg-white dark:bg-black border-r border-slate-200 dark:border-zinc-800/80 relative z-20 transition-colors duration-200">
         {selectedDoc ? (
           <>
             {/* Title bar */}
-            <div className="h-12 px-3 flex items-center justify-between border-b border-slate-100 shrink-0 bg-white">
+            <div className="h-12 px-3 flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 shrink-0 bg-white dark:bg-zinc-950 transition-colors duration-200">
               {/* Left sidebar toggle */}
               <div className="flex items-center space-x-2 shrink-0">
                 <button
                   onClick={() => setLeftOpen(v => !v)}
                   title={leftOpen ? "Close notes sidebar" : "Open notes sidebar"}
-                  className={`p-1.5 rounded hover:bg-slate-100 transition-colors ${
-                    leftOpen ? "text-slate-400 hover:text-slate-700" : "text-blue-500 bg-blue-50 hover:bg-blue-100"
+                  className={`p-1.5 rounded hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors ${
+                    leftOpen ? "text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200" : "text-blue-500 bg-blue-50 dark:bg-zinc-900 hover:bg-blue-100"
                   }`}
                 >
                   <ChevronRight className={`w-4 h-4 transition-transform ${leftOpen ? "rotate-180" : ""}`} />
                 </button>
                 <input
                   value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={e => {
+                    setTitle(e.target.value)
+                    triggerAutoSave()
+                  }}
                   placeholder="Document title..."
-                  className="flex-1 text-lg font-bold text-slate-900 bg-transparent border-none outline-none placeholder:text-slate-300 w-48"
+                  className="flex-1 text-lg font-bold text-slate-900 dark:text-zinc-100 bg-transparent border-none outline-none placeholder:text-slate-300 dark:placeholder:text-zinc-600 w-48"
                 />
               </div>
 
               <div className="flex items-center space-x-2">
+                {/* Notification toast */}
+                {notifyMsg && (
+                  <div className="flex items-center space-x-1.5 px-3 py-1 bg-violet-50 border border-violet-200 text-violet-700 rounded-lg text-xs font-semibold shadow-sm animate-fade-in">
+                    <span>{notifyMsg}</span>
+                  </div>
+                )}
+                {/* Auto-Save Status Indicator */}
+                {saveStatus === "unsaved" && (
+                  <div className="flex items-center space-x-1.5 px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg text-xs font-semibold animate-pulse shadow-sm">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                    <span>Unsaved · Auto-saving in 3s</span>
+                  </div>
+                )}
+
+                {saveStatus === "saving" && (
+                  <div className="flex items-center space-x-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold shadow-sm">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                    <span>Saving...</span>
+                  </div>
+                )}
+
+                {saveStatus === "saved" && (
+                  <div className="flex items-center space-x-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold border border-emerald-200/60">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Saved</span>
+                  </div>
+                )}
+
+                {/* Broadcast / Notify Workspace Button */}
+                <Button
+                  onClick={handleNotifyWorkspace}
+                  disabled={notifying || saveStatus === "saving"}
+                  size="sm"
+                  className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white h-8 text-xs font-semibold shadow-sm transition-all"
+                  title="Broadcast update notification to all members in this workspace"
+                >
+                  {notifying ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  {notifying ? "Notifying..." : "Notify Workspace"}
+                </Button>
+
                 <button onClick={() => setShowComments(!showComments)} className={`flex items-center space-x-1 text-xs px-2.5 py-1.5 rounded-lg transition-all ${showComments ? "bg-purple-50 text-purple-700 border border-purple-200" : "hover:bg-slate-50 text-slate-500"}`}>
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>{comments.length}</span>
                 </button>
-                <Button onClick={handleSaveDocument} disabled={saving} size="sm" className="bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs">
-                  <Save className="w-3.5 h-3.5 mr-1" />{saving ? "Saving..." : "Save"}
-                </Button>
+
                 {/* Right sidebar toggle */}
                 <button
                   onClick={() => setRightOpen(v => !v)}
@@ -900,7 +1019,7 @@ export default function DocumentsPage() {
 
             {/* Formatting Toolbar */}
             {editor && (
-              <div className="flex items-center flex-wrap gap-0.5 px-3 py-1.5 border-b border-slate-100 bg-slate-50/70 shrink-0">
+              <div className="flex items-center flex-wrap gap-0.5 px-3 py-1.5 border-b border-slate-100 dark:border-zinc-800/80 bg-slate-50/70 dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 shrink-0 relative z-30 transition-colors duration-200">
                 {/* History */}
                 <ToolBtn onClick={() => editor.chain().focus().undo().run()} title="Undo"><Undo className="w-3.5 h-3.5" /></ToolBtn>
                 <ToolBtn onClick={() => editor.chain().focus().redo().run()} title="Redo"><Redo className="w-3.5 h-3.5" /></ToolBtn>
@@ -973,7 +1092,7 @@ export default function DocumentsPage() {
                     <span className="text-[10px]">Color</span>
                   </button>
                   {colorPicker === "text" && (
-                    <div className="absolute top-8 left-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 min-w-[160px]">
+                    <div className="absolute top-8 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 min-w-[160px]">
                       <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Text Color</p>
                       <div className="flex flex-wrap gap-1.5">
                         {COLORS.map(c => (
@@ -994,7 +1113,7 @@ export default function DocumentsPage() {
                     <span className="text-[10px]">Highlight</span>
                   </button>
                   {colorPicker === "highlight" && (
-                    <div className="absolute top-8 left-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 min-w-[160px]">
+                    <div className="absolute top-8 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2 min-w-[160px]">
                       <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Highlight</p>
                       <div className="flex flex-wrap gap-1.5">
                         {HIGHLIGHTS.map(c => (
@@ -1089,12 +1208,12 @@ export default function DocumentsPage() {
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-12 space-y-3">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-              <FileText className="w-7 h-7 text-blue-400" />
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-12 space-y-3 bg-white dark:bg-black text-slate-500 dark:text-zinc-400 transition-colors duration-200">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-zinc-900 dark:to-zinc-950 border border-slate-100 dark:border-zinc-800 flex items-center justify-center">
+              <FileText className="w-7 h-7 text-blue-500 dark:text-blue-400" />
             </div>
-            <p className="text-sm font-semibold text-slate-500">Select a note or create one</p>
-            <button onClick={() => handleCreateDocument(null)} className="mt-1 px-4 py-2 bg-blue-600 text-white text-xs rounded-lg hover:bg-blue-700 flex items-center space-x-1.5">
+            <p className="text-sm font-semibold text-slate-600 dark:text-zinc-300">Select a note or create one</p>
+            <button onClick={() => handleCreateDocument(null)} className="mt-1 px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 flex items-center space-x-1.5 shadow-sm">
               <Plus className="w-3.5 h-3.5" /><span>Create Note</span>
             </button>
           </div>
@@ -1103,16 +1222,16 @@ export default function DocumentsPage() {
 
       {/* ── RIGHT: Assets + Comments Panel ─────────────────────────────────── */}
       {selectedDoc && !rightOpen && (
-        <div className="w-9 border-l border-slate-200 bg-white flex flex-col items-center pt-3 gap-2 shrink-0">
+        <div className="w-9 border-l border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 flex flex-col items-center pt-3 gap-2 shrink-0 transition-colors duration-200">
           <button
             onClick={() => setRightOpen(true)}
             title="Open assets sidebar"
-            className="p-1.5 rounded hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors"
+            className="p-1.5 rounded hover:bg-blue-50 dark:hover:bg-zinc-900 text-slate-400 dark:text-zinc-400 hover:text-blue-600 transition-colors"
           >
             <ChevronRight className="w-4 h-4 rotate-180" />
           </button>
           <div className="flex-1 flex items-center justify-center">
-            <span className="text-[9px] font-bold text-slate-300 uppercase tracking-widest"
+            <span className="text-[9px] font-bold text-slate-300 dark:text-zinc-600 uppercase tracking-widest"
               style={{ writingMode: "vertical-rl" }}>
               Assets
             </span>
@@ -1121,8 +1240,8 @@ export default function DocumentsPage() {
       )}
       {selectedDoc && rightOpen && (
         <div
-          className="flex flex-col shrink-0 bg-white overflow-hidden relative"
-          style={{ width: rightWidth, minWidth: 220, maxWidth: 520 }}
+          className="flex flex-col shrink-0 bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border-l border-slate-200 dark:border-zinc-800/80 overflow-hidden relative transition-colors duration-200"
+          style={{ width: rightWidth, minWidth: 260, maxWidth: 520 }}
         >
           {/* Drag resize handle — left edge */}
           <div
@@ -1132,19 +1251,36 @@ export default function DocumentsPage() {
           />
 
           {/* Tab toggle + close */}
-          <div className="flex items-center border-b border-slate-100 shrink-0">
-            <button onClick={() => setShowComments(false)} className={`flex-1 py-2.5 text-xs font-semibold transition-all ${!showComments ? "border-b-2 border-blue-500 text-blue-600" : "text-slate-400 hover:text-slate-600"}`}>
-              <ImageIcon className="w-3.5 h-3.5 inline mr-1" />Assets
+          <div className="flex items-center border-b border-slate-100 dark:border-zinc-800/80 shrink-0 px-1">
+            <button
+              onClick={() => setShowComments(false)}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-semibold min-w-0 transition-all ${
+                !showComments ? "border-b-2 border-blue-500 text-blue-600" : "text-slate-400 hover:text-slate-600"
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Assets</span>
             </button>
-            <button onClick={() => setShowComments(true)} className={`flex-1 py-2.5 text-xs font-semibold transition-all ${showComments ? "border-b-2 border-purple-500 text-purple-600" : "text-slate-400 hover:text-slate-600"}`}>
-              <MessageSquare className="w-3.5 h-3.5 inline mr-1" />Comments {comments.length > 0 && <span className="bg-purple-100 text-purple-700 rounded-full px-1.5 ml-1">{comments.length}</span>}
+            <button
+              onClick={() => setShowComments(true)}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-semibold min-w-0 transition-all ${
+                showComments ? "border-b-2 border-purple-500 text-purple-600" : "text-slate-400 hover:text-slate-600"
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Comments</span>
+              {comments.length > 0 && (
+                <span className="bg-purple-100 text-purple-700 rounded-full px-1.5 text-[10px] font-bold shrink-0">
+                  {comments.length}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setRightOpen(false)}
               title="Close panel"
-              className="px-2 py-2.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors shrink-0"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 

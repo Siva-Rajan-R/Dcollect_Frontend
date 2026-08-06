@@ -141,13 +141,27 @@ export default function TasksPage() {
   const [isCreateDrawerOpen, setIsCreateDrawerOpen] = useState(false)
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null)
 
-  // Session-persistent Task Types & Priorities Lists (allows dynamic addition)
-  const [prioritiesList, setPrioritiesList] = useState<string[]>(["low", "medium", "high", "critical", "urgent"])
-  const [taskTypesList, setTaskTypesList] = useState<string[]>(["task", "bug", "feature", "milestone", "documentation", "personal"])
+  // DB-persistent Task Types & Priorities with colors
+  const [prioritiesList, setPrioritiesList] = useState<Array<{ name: string; color: string }>>([
+    { name: "low", color: "#94a3b8" },
+    { name: "medium", color: "#3b82f6" },
+    { name: "high", color: "#f59e0b" },
+    { name: "critical", color: "#f97316" },
+    { name: "urgent", color: "#ef4444" }
+  ])
+  const [taskTypesList, setTaskTypesList] = useState<Array<{ name: string; color: string }>>([
+    { name: "task", color: "#3b82f6" },
+    { name: "bug", color: "#ef4444" },
+    { name: "feature", color: "#a855f7" },
+    { name: "milestone", color: "#10b981" },
+    { name: "documentation", color: "#6366f1" },
+    { name: "personal", color: "#ec4899" }
+  ])
   
   // Dynamic creation prompt states
   const [newCustomOptionType, setNewCustomOptionType] = useState<"priority" | "type" | null>(null)
   const [customOptionValue, setCustomOptionValue] = useState("")
+  const [customOptionColor, setCustomOptionColor] = useState("#3b82f6")
 
   // Searchable selector popup state
   const [selectorTarget, setSelectorTarget] = useState<"docs" | "assets" | "qrs" | "cards" | "forms" | "members" | null>(null)
@@ -298,6 +312,16 @@ export default function TasksPage() {
         headers: { Authorization: `Bearer ${token}` }
       })
       if (membersRes.ok) setMembers(await membersRes.json())
+
+      // Fetch persistent custom task types & priorities
+      const optsRes = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}/task-options`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (optsRes.ok) {
+        const optsData = await optsRes.json()
+        if (optsData.task_types && optsData.task_types.length > 0) setTaskTypesList(optsData.task_types)
+        if (optsData.task_priorities && optsData.task_priorities.length > 0) setPrioritiesList(optsData.task_priorities)
+      }
 
       await fetchResources()
     } catch (err) {
@@ -618,19 +642,6 @@ export default function TasksPage() {
     }
   }
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority.toLowerCase()) {
-      case "high":
-      case "critical":
-      case "urgent":
-        return "bg-rose-50 border-rose-200 text-rose-700"
-      case "medium":
-        return "bg-amber-50 border-amber-200 text-amber-700"
-      default:
-        return "bg-slate-50 border-slate-200 text-slate-700"
-    }
-  }
-
   const getTaskTypeIcon = (type: string) => {
     switch (type.toLowerCase()) {
       case "bug": return <Bug className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -642,25 +653,42 @@ export default function TasksPage() {
     }
   }
 
-  const handleAddNewOption = (e: React.FormEvent) => {
+  const handleAddNewOption = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!customOptionValue.trim()) return
     const val = customOptionValue.trim().toLowerCase()
-    if (newCustomOptionType === "priority") {
-      if (!prioritiesList.includes(val)) {
-        setPrioritiesList(prev => [...prev, val])
+    const color = customOptionColor || "#3b82f6"
+    const isPriority = newCustomOptionType === "priority"
+    const endpoint = isPriority ? "priorities" : "types"
+
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}/task-options/${endpoint}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: val, color })
+      })
+      if (res.ok) {
+        const data = await res.json()
+        if (isPriority && data.task_priorities) {
+          setPrioritiesList(data.task_priorities)
+          if (selectedTask) setEditPriority(val)
+          else setNewPriority(val)
+        } else if (!isPriority && data.task_types) {
+          setTaskTypesList(data.task_types)
+          if (selectedTask) setEditType(val)
+          else setNewType(val)
+        }
       }
-      if (selectedTask) setEditPriority(val)
-      else setNewPriority(val)
-    } else if (newCustomOptionType === "type") {
-      if (!taskTypesList.includes(val)) {
-        setTaskTypesList(prev => [...prev, val])
-      }
-      if (selectedTask) setEditType(val)
-      else setNewType(val)
+    } catch (err) {
+      console.error("Error saving custom task option:", err)
     }
+
     setNewCustomOptionType(null)
     setCustomOptionValue("")
+    setCustomOptionColor("#3b82f6")
   }
 
   // Filter logs for separate activity tabs
@@ -731,8 +759,9 @@ export default function TasksPage() {
                       onQuickStatusChange={handleQuickStatusChange}
                       onDelete={handleDeleteTask}
                       onOpenEdit={handleOpenEditModal}
-                      priorityColor={getPriorityColor(task.priority)}
                       getTaskTypeIcon={getTaskTypeIcon}
+                      prioritiesList={prioritiesList}
+                      taskTypesList={taskTypesList}
                     />
                   ))}
                 </div>
@@ -760,8 +789,9 @@ export default function TasksPage() {
                       onQuickStatusChange={handleQuickStatusChange}
                       onDelete={handleDeleteTask}
                       onOpenEdit={handleOpenEditModal}
-                      priorityColor={getPriorityColor(task.priority)}
                       getTaskTypeIcon={getTaskTypeIcon}
+                      prioritiesList={prioritiesList}
+                      taskTypesList={taskTypesList}
                     />
                   ))}
                 </div>
@@ -789,8 +819,9 @@ export default function TasksPage() {
                       onQuickStatusChange={handleQuickStatusChange}
                       onDelete={handleDeleteTask}
                       onOpenEdit={handleOpenEditModal}
-                      priorityColor={getPriorityColor(task.priority)}
                       getTaskTypeIcon={getTaskTypeIcon}
+                      prioritiesList={prioritiesList}
+                      taskTypesList={taskTypesList}
                     />
                   ))}
                 </div>
@@ -833,9 +864,17 @@ export default function TasksPage() {
                             </span>
                           </td>
                           <td className="px-5 py-3.5">
-                            <span className={`px-2 py-0.5 rounded-full border text-[9px] uppercase font-extrabold ${getPriorityColor(t.priority)}`}>
-                              {t.priority}
-                            </span>
+                            {(() => {
+                              const pOpt = prioritiesList.find(p => p.name.toLowerCase() === (t.priority || "").toLowerCase()) || { name: t.priority || "medium", color: "#3b82f6" }
+                              return (
+                                <span 
+                                  className="px-2.5 py-0.5 rounded-full border text-[9px] uppercase font-extrabold"
+                                  style={{ backgroundColor: `${pOpt.color}18`, color: pOpt.color, borderColor: `${pOpt.color}40` }}
+                                >
+                                  {t.priority}
+                                </span>
+                              )
+                            })()}
                           </td>
                           <td className="px-5 py-3.5 text-slate-550 font-medium">
                             {t.due_date ? `${t.due_date} ${t.due_time || ""}` : "-"}
@@ -865,20 +904,26 @@ export default function TasksPage() {
                   <h3 className="font-bold text-sm">Task Calendar Schedule</h3>
                 </div>
                 <div className="grid gap-3 pt-2">
-                  {tasks.filter(t => t.due_date).map(t => (
-                    <div key={t.id || t._id} onClick={() => handleOpenEditModal(t)} className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-blue-200 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-all">
-                      <div className="flex items-center space-x-3 min-w-0">
-                        {getTaskTypeIcon(t.task_type)}
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">{t.title}</p>
-                          <span className="text-[10px] text-slate-400 font-medium">Due: {t.due_date} {t.due_time || ""}</span>
+                  {tasks.filter(t => t.due_date).map(t => {
+                    const pOpt = prioritiesList.find(p => p.name.toLowerCase() === (t.priority || "").toLowerCase()) || { name: t.priority || "medium", color: "#3b82f6" }
+                    return (
+                      <div key={t.id || t._id} onClick={() => handleOpenEditModal(t)} className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-blue-200 bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-all">
+                        <div className="flex items-center space-x-3 min-w-0">
+                          {getTaskTypeIcon(t.task_type)}
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">{t.title}</p>
+                            <span className="text-[10px] text-slate-400 font-medium">Due: {t.due_date} {t.due_time || ""}</span>
+                          </div>
                         </div>
+                        <span 
+                          className="px-2.5 py-0.5 rounded-full border text-[9px] uppercase font-extrabold"
+                          style={{ backgroundColor: `${pOpt.color}18`, color: pOpt.color, borderColor: `${pOpt.color}40` }}
+                        >
+                          {t.priority}
+                        </span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full border text-[9px] uppercase font-extrabold ${getPriorityColor(t.priority)}`}>
-                        {t.priority}
-                      </span>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </div>
             </Card>
@@ -918,7 +963,7 @@ export default function TasksPage() {
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Task Type</label>
                       <button type="button" onClick={() => setNewCustomOptionType("type")} className="text-[9px] text-blue-650 font-bold hover:underline">+ Create Own</button>
                     </div>
-                    <CustomSelect value={newType} onChange={setNewType} options={taskTypesList.map(t => ({ value: t, label: t.toUpperCase() }))} />
+                    <CustomSelect value={newType} onChange={setNewType} options={taskTypesList.map(t => ({ value: t.name, label: t.name.toUpperCase() }))} />
                   </div>
                 </div>
 
@@ -940,7 +985,7 @@ export default function TasksPage() {
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Priority</label>
                       <button type="button" onClick={() => setNewCustomOptionType("priority")} className="text-[9px] text-blue-655 font-bold hover:underline">+ Custom</button>
                     </div>
-                    <CustomSelect value={newPriority} onChange={setNewPriority} options={prioritiesList.map(p => ({ value: p, label: p.toUpperCase() }))} />
+                    <CustomSelect value={newPriority} onChange={setNewPriority} options={prioritiesList.map(p => ({ value: p.name, label: p.name.toUpperCase() }))} />
                   </div>
 
                   <div className="space-y-1">
@@ -1163,7 +1208,7 @@ export default function TasksPage() {
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Task Type</label>
                       <button type="button" onClick={() => setNewCustomOptionType("type")} className="text-[9px] text-blue-655 font-bold hover:underline">+ Create Own</button>
                     </div>
-                    <CustomSelect value={editType} onChange={setEditType} options={taskTypesList.map(t => ({ value: t, label: t.toUpperCase() }))} />
+                    <CustomSelect value={editType} onChange={setEditType} options={taskTypesList.map(t => ({ value: t.name, label: t.name.toUpperCase() }))} />
                   </div>
                 </div>
 
@@ -1210,7 +1255,7 @@ export default function TasksPage() {
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Priority</label>
                       <button type="button" onClick={() => setNewCustomOptionType("priority")} className="text-[9px] text-blue-655 font-bold hover:underline">+ Custom</button>
                     </div>
-                    <CustomSelect value={editPriority} onChange={setEditPriority} options={prioritiesList.map(p => ({ value: p, label: p.toUpperCase() }))} />
+                    <CustomSelect value={editPriority} onChange={setEditPriority} options={prioritiesList.map(p => ({ value: p.name, label: p.name.toUpperCase() }))} />
                   </div>
 
                   <div className="space-y-1">
@@ -1800,28 +1845,71 @@ export default function TasksPage() {
       {/* DYNAMIC OPTION CREATOR POPUP */}
       {newCustomOptionType && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <Card className="max-w-xs w-full bg-white shadow-2xl border border-slate-200/80 rounded-2xl">
-            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between font-bold text-xs text-slate-800">
-              <CardTitle className="text-xs font-bold text-slate-900">
+          <Card className="max-w-sm w-full bg-white dark:bg-zinc-950 shadow-2xl border border-slate-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
+            <CardHeader className="pb-3 border-b border-slate-100 dark:border-zinc-800 flex flex-row items-center justify-between font-bold text-xs">
+              <CardTitle className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                 Create Custom {newCustomOptionType === "priority" ? "Priority" : "Task Type"}
               </CardTitle>
-              <button onClick={() => { setNewCustomOptionType(null); setCustomOptionValue("") }} className="text-slate-400 hover:text-slate-650"><X className="w-4 h-4" /></button>
+              <button onClick={() => { setNewCustomOptionType(null); setCustomOptionValue(""); setCustomOptionColor("#3b82f6") }} className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200"><X className="w-4 h-4" /></button>
             </CardHeader>
             <form onSubmit={handleAddNewOption}>
               <CardContent className="p-4 space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-bold text-slate-505 uppercase">Value / Label</label>
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider block">Option Name</label>
                   <Input 
                     placeholder={newCustomOptionType === "priority" ? "e.g. blockers" : "e.g. design_review"}
                     value={customOptionValue}
                     onChange={e => setCustomOptionValue(e.target.value)}
                     required
-                    className="h-8 text-xs"
+                    className="h-9 text-xs dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-100"
                   />
                 </div>
-                <div className="flex justify-end space-x-2 pt-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setNewCustomOptionType(null); setCustomOptionValue("") }} className="h-8 text-[11px]">Cancel</Button>
-                  <Button type="submit" className="bg-blue-600 text-white h-8 text-[11px] font-bold">Add Option</Button>
+
+                {/* Color Selection */}
+                <div className="space-y-2">
+                  <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider block">Select Badge Color</label>
+                  <div className="flex flex-wrap gap-2 items-center">
+                    {[
+                      "#3b82f6", "#ef4444", "#f59e0b", "#10b981", 
+                      "#a855f7", "#ec4899", "#06b6d4", "#6366f1", 
+                      "#f97316", "#64748b"
+                    ].map(hex => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setCustomOptionColor(hex)}
+                        className={`w-6 h-6 rounded-full border-2 transition-all ${customOptionColor === hex ? "border-slate-900 dark:border-white scale-110 shadow-sm" : "border-transparent opacity-80 hover:opacity-100"}`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    <div className="relative flex items-center ml-1">
+                      <input 
+                        type="color" 
+                        value={customOptionColor} 
+                        onChange={e => setCustomOptionColor(e.target.value)}
+                        className="w-6 h-6 rounded cursor-pointer border-none bg-transparent p-0"
+                        title="Choose custom color"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Preview */}
+                {customOptionValue.trim() && (
+                  <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl border border-slate-200/60 dark:border-zinc-800 space-y-1">
+                    <span className="text-[9px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider block">Preview Badge</span>
+                    <span 
+                      className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full border uppercase tracking-wider shadow-xs"
+                      style={{ backgroundColor: `${customOptionColor}20`, color: customOptionColor, borderColor: `${customOptionColor}50` }}
+                    >
+                      {customOptionValue.trim()}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setNewCustomOptionType(null); setCustomOptionValue(""); setCustomOptionColor("#3b82f6") }} className="h-8 text-[11px] border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300">Cancel</Button>
+                  <Button type="submit" className="bg-blue-600 text-white hover:bg-blue-700 h-8 text-[11px] font-bold shadow-sm">Save Option</Button>
                 </div>
               </CardContent>
             </form>
@@ -1834,7 +1922,7 @@ export default function TasksPage() {
 
 function TaskCard({ 
   task, members, documentsList, foldersList, assetsList, qrsList, cardsList, formsList,
-  onQuickStatusChange, onDelete, onOpenEdit, priorityColor, getTaskTypeIcon 
+  onQuickStatusChange, onDelete, onOpenEdit, getTaskTypeIcon, prioritiesList = [], taskTypesList = []
 }: any) {
   
   const connectedDocs = (task.connected_document_ids || []).map((id: string) => {
@@ -1887,16 +1975,28 @@ function TaskCard({
     }
   }
 
+  const priorityOpt = (prioritiesList || []).find((p: any) => p.name.toLowerCase() === (task.priority || "").toLowerCase()) || { name: task.priority || "medium", color: "#3b82f6" }
+  const typeOpt = (taskTypesList || []).find((t: any) => t.name.toLowerCase() === (task.task_type || "").toLowerCase()) || { name: task.task_type || "task", color: "#3b82f6" }
+
   return (
     <Card 
       onClick={() => onOpenEdit(task)}
-      className="border-slate-200 shadow-sm bg-white hover:border-slate-355 transition-all cursor-pointer relative hover:shadow-md rounded-xl"
+      className="border-slate-200 shadow-sm bg-white dark:bg-zinc-950 hover:border-slate-355 transition-all cursor-pointer relative hover:shadow-md rounded-xl"
     >
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-2">
-            {getTaskTypeIcon(task.task_type)}
-            <span className={`text-[9px] font-bold px-2.5 py-0.5 rounded-full border ${priorityColor} uppercase tracking-wider`}>
+            <span 
+              className="text-[9px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider flex items-center space-x-1"
+              style={{ backgroundColor: `${typeOpt.color}18`, color: typeOpt.color, borderColor: `${typeOpt.color}40` }}
+            >
+              {getTaskTypeIcon(task.task_type)}
+              <span>{task.task_type}</span>
+            </span>
+            <span 
+              className="text-[9px] font-bold px-2.5 py-0.5 rounded-full border uppercase tracking-wider"
+              style={{ backgroundColor: `${priorityOpt.color}18`, color: priorityOpt.color, borderColor: `${priorityOpt.color}40` }}
+            >
               {task.priority}
             </span>
           </div>
