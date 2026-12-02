@@ -13,6 +13,8 @@ interface CustomSelectProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  triggerClassName?: string
+  useFixed?: boolean
 }
 
 export function CustomSelect({
@@ -22,9 +24,12 @@ export function CustomSelect({
   placeholder = "Select option...",
   disabled = false,
   className = "",
+  triggerClassName = "",
+  useFixed = false,
 }: CustomSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [openUpwards, setOpenUpwards] = useState(false)
+  const [fixedStyle, setFixedStyle] = useState<React.CSSProperties>({})
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -41,11 +46,15 @@ export function CustomSelect({
     if (!isOpen && containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect()
       const spaceBelow = window.innerHeight - rect.bottom
-      // If there is less than 240px below the select box, open upwards
-      if (spaceBelow < 240) {
-        setOpenUpwards(true)
-      } else {
-        setOpenUpwards(false)
+      const upwards = spaceBelow < 240
+      setOpenUpwards(upwards)
+      if (useFixed) {
+        setFixedStyle({
+          position: "fixed",
+          left: rect.left,
+          width: Math.max(rect.width, 130),
+          ...(upwards ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+        })
       }
     }
     setIsOpen(!isOpen)
@@ -61,18 +70,19 @@ export function CustomSelect({
         onClick={handleToggle}
         className={`flex h-10 w-full items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all ${
           disabled ? "opacity-50 cursor-not-allowed bg-slate-50 text-slate-400" : "cursor-pointer hover:bg-slate-50/50"
-        }`}
+        } ${triggerClassName}`}
       >
         <span className="truncate">
           {selectedOption ? selectedOption.label : placeholder}
         </span>
-        <ChevronDown className="h-4 w-4 text-slate-400 shrink-0 ml-2" />
+        <ChevronDown className="h-3.5 w-3.5 opacity-70 shrink-0 ml-1.5" />
       </button>
 
       {isOpen && !disabled && (
-        <div className={`absolute left-0 right-0 z-50 max-h-60 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg animate-in fade-in duration-100 ${
-          openUpwards ? "bottom-full mb-1" : "top-full mt-1"
-        }`}>
+        <div
+          style={useFixed ? fixedStyle : undefined}
+          className={`${useFixed ? "z-[100]" : `absolute left-0 right-0 z-50 ${openUpwards ? "bottom-full mb-1" : "top-full mt-1"}`} max-h-60 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-lg animate-in fade-in duration-100`}
+        >
           {options.length === 0 ? (
             <div className="px-3 py-2 text-xs text-slate-400 text-center">No options available</div>
           ) : (

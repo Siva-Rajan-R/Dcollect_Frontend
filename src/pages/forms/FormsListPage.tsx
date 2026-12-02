@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { FileText, Plus, ChevronLeft, ChevronRight, Globe, Lock } from "lucide-react"
+import { FileText, Plus, Globe, Lock, Search, X, Database, Users } from "lucide-react"
 
 interface FormItem {
   id: string
@@ -18,10 +19,13 @@ export default function FormsListPage() {
   const navigate = useNavigate()
   const { setHeaderActions } = useOutletContext<any>()
   const [forms, setForms] = useState<FormItem[]>([])
+  const [formStats, setFormStats] = useState<{ total_forms: number; total_records: number; total_members: number }>({
+    total_forms: 0,
+    total_records: 0,
+    total_members: 0,
+  })
   const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(1)
-  const [totalPages, setTotalPages] = useState(1)
-  const [totalCount, setTotalCount] = useState(0)
+  const [searchQuery, setSearchQuery] = useState("")
 
   const workspaceId = localStorage.getItem("workspaceId")
   const [workspaceName, setWorkspaceName] = useState<string>("")
@@ -119,19 +123,25 @@ export default function FormsListPage() {
           return
         }
 
-        const res = await fetch(
-          `${import.meta.env.VITE_API_URL}/forms/workspace/${activeWsId}?page=${page}&limit=9`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        )
+        const [res, statsRes] = await Promise.all([
+          fetch(`${import.meta.env.VITE_API_URL}/forms/workspace/${activeWsId}?page=1&limit=100`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(`${import.meta.env.VITE_API_URL}/workspaces/${activeWsId}/stats`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ])
         if (!res.ok) throw new Error("Failed to fetch forms")
         const data = await res.json()
         setForms(data.items || [])
-        setTotalPages(data.pages || 1)
-        setTotalCount(data.total || 0)
+        if (statsRes.ok) {
+          const sData = await statsRes.json()
+          setFormStats({
+            total_forms: sData.total_forms ?? (data.items || []).length,
+            total_records: sData.total_records ?? 0,
+            total_members: sData.total_members ?? 0,
+          })
+        }
       } catch (err) {
         console.error(err)
       } finally {
@@ -140,31 +150,114 @@ export default function FormsListPage() {
     }
 
     fetchForms()
-  }, [workspaceId, page])
+  }, [workspaceId])
+
+  const filteredForms = forms.filter((f) => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q) return true
+    return (
+      f.name.toLowerCase().includes(q) ||
+      (f.description || "").toLowerCase().includes(q)
+    )
+  })
 
   const handleAddNew = () => {
     navigate("/forms/new")
   }
 
   return (
-    <div className="space-y-6">
-      
+    <div className="space-y-6 max-w-6xl mx-auto">
+      {/* KPI Cards */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Forms</CardTitle>
+            <FileText className="h-4 w-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{formStats.total_forms}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Active workspace forms</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Records</CardTitle>
+            <Database className="h-4 w-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{formStats.total_records}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Collected form submissions</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Team Members</CardTitle>
+            <Users className="h-4 w-4 text-indigo-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{formStats.total_members}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Collaborators in workspace</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Top Toolbar: Search + Create */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search forms by name or description..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 pr-8 h-9 text-xs border-slate-200"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        {userRole !== "Viewer" && (
+          <Button
+            size="sm"
+            onClick={handleAddNew}
+            className="bg-blue-600 hover:bg-blue-700 text-white h-9 text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5 mr-1.5" />
+            Create Form
+          </Button>
+        )}
+      </div>
 
       {loading ? (
         <div className="flex justify-center items-center h-64">
           <p className="text-slate-500">Loading forms...</p>
         </div>
-      ) : forms.length === 0 ? (
+      ) : filteredForms.length === 0 ? (
         <Card className="border-dashed border-2 border-slate-200">
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <div className="p-4 bg-slate-50 rounded-full text-slate-400 mb-4">
               <FileText className="w-8 h-8" />
             </div>
-            <CardTitle className="text-lg font-semibold text-slate-900">No forms created yet</CardTitle>
+            <CardTitle className="text-lg font-semibold text-slate-900">
+              {searchQuery ? "No matching forms found" : "No forms created yet"}
+            </CardTitle>
             <CardDescription className="max-w-xs mt-2 text-slate-500">
-              Create a custom form to begin collecting data from your users.
+              {searchQuery
+                ? "Try adjusting your search query."
+                : "Create a custom form to begin collecting data from your users."}
             </CardDescription>
-            {userRole !== "Viewer" ? (
+            {searchQuery ? (
+              <Button variant="outline" className="mt-4 text-xs" onClick={() => setSearchQuery("")}>
+                Clear Search
+              </Button>
+            ) : userRole !== "Viewer" ? (
               <Button className="mt-6 bg-blue-600 hover:bg-blue-700 text-white" onClick={handleAddNew}>
                 Create your first form
               </Button>
@@ -176,7 +269,7 @@ export default function FormsListPage() {
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {forms.map((form: any) => {
+            {filteredForms.map((form: any) => {
               const isPublic = form.settings?.is_public ?? true
               const formId = form.id || form._id
               return (
@@ -230,34 +323,6 @@ export default function FormsListPage() {
               )
             })}
           </div>
-
-          {/* Pagination controls */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-              <span className="text-sm text-slate-500">
-                Showing page <span className="font-medium text-slate-700">{page}</span> of{" "}
-                <span className="font-medium text-slate-700">{totalPages}</span> ({totalCount} forms)
-              </span>
-              <div className="flex space-x-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                  disabled={page === 1}
-                >
-                  <ChevronLeft className="h-4 w-4 mr-1" /> Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={page === totalPages}
-                >
-                  Next <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>

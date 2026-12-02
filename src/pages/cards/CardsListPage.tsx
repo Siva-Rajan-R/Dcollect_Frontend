@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
-import { Link, useOutletContext } from "react-router-dom"
+import { Link, useOutletContext, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Contact, Plus, Calendar, ArrowUpRight, Copy, Check, Briefcase } from "lucide-react"
+import { appAlert } from "@/components/ui/popup"
+import { Contact, Plus, Calendar, ArrowUpRight, Copy, Check, Briefcase, Search, X, Activity, Users, Target } from "lucide-react"
 
 interface CardItem {
   id: string
@@ -21,10 +22,17 @@ interface CardItem {
 
 export default function CardsListPage() {
   const workspaceId = localStorage.getItem("workspaceId")
+  const [searchParams, setSearchParams] = useSearchParams()
   const { setHeaderActions } = useOutletContext<any>()
 
   const [cards, setCards] = useState<CardItem[]>([])
+  const [cardStats, setCardStats] = useState<{ total_cards: number; total_scans: number; unique_scans: number }>({
+    total_cards: 0,
+    total_scans: 0,
+    unique_scans: 0,
+  })
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState("")
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newName, setNewName] = useState("")
   const [newFirstName, setNewFirstName] = useState("")
@@ -33,6 +41,14 @@ export default function CardsListPage() {
   const [newCompany, setNewCompany] = useState("")
   const [creating, setCreating] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (searchParams.get("create") === "true") {
+      setShowCreateModal(true)
+      searchParams.delete("create")
+      setSearchParams(searchParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     setHeaderActions(
@@ -50,12 +66,25 @@ export default function CardsListPage() {
     if (!workspaceId) return
     const token = localStorage.getItem("token")
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/cards/workspace/${workspaceId}?page=1&limit=100`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const [res, statsRes] = await Promise.all([
+        fetch(`${import.meta.env.VITE_API_URL}/cards/workspace/${workspaceId}?page=1&limit=100`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetch(`${import.meta.env.VITE_API_URL}/cards/workspace/${workspaceId}/stats`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+      ])
       if (res.ok) {
         const data = await res.json()
         setCards(data.items || [])
+      }
+      if (statsRes.ok) {
+        const sData = await statsRes.json()
+        setCardStats({
+          total_cards: sData.total_cards ?? 0,
+          total_scans: sData.total_scans ?? 0,
+          unique_scans: sData.unique_scans ?? 0,
+        })
       }
     } catch (err) {
       console.error(err)
@@ -100,7 +129,7 @@ export default function CardsListPage() {
         fetchCards()
         setTimeout(() => window.location.reload(), 300)
       } else {
-        alert("Failed to create Digital Business Card.")
+        await appAlert("Failed to create Digital Business Card.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -118,37 +147,137 @@ export default function CardsListPage() {
     setTimeout(() => setCopiedId(null), 2000)
   }
 
+  const filteredCards = cards.filter((c) => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q) return true
+    return (
+      c.name.toLowerCase().includes(q) ||
+      `${c.first_name} ${c.last_name}`.toLowerCase().includes(q) ||
+      (c.company || "").toLowerCase().includes(q) ||
+      (c.title || "").toLowerCase().includes(q)
+    )
+  })
+
   if (loading) {
     return <div className="text-center py-12 text-slate-500">Loading Business Cards...</div>
   }
 
+  const uniqueRatio = cardStats.total_scans > 0 ? Math.round((cardStats.unique_scans / cardStats.total_scans) * 100) : 0
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Cards</CardTitle>
+            <Contact className="w-4 h-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{cardStats.total_cards || cards.length}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Digital business profiles</p>
+          </CardContent>
+        </Card>
 
-      {cards.length === 0 ? (
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Scans</CardTitle>
+            <Activity className="w-4 h-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{cardStats.total_scans}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Scans of all profile QR codes</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Unique Scans</CardTitle>
+            <Users className="w-4 h-4 text-indigo-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{cardStats.unique_scans}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Deduplicated visitor IPs</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Unique Scan Ratio</CardTitle>
+            <Target className="w-4 h-4 text-violet-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{uniqueRatio}%</div>
+            <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2">
+              <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${uniqueRatio}%` }} />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Top Toolbar: Search + Create */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search cards by name, company, or role..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 pr-8 h-9 text-xs border-slate-200"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <Button
+          size="sm"
+          onClick={() => setShowCreateModal(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white h-9 text-xs font-semibold"
+        >
+          <Plus className="w-3.5 h-3.5 mr-1.5" />
+          Create Business Card
+        </Button>
+      </div>
+
+      {filteredCards.length === 0 ? (
         <Card className="text-center py-16 border-dashed border-slate-200 bg-white">
           <CardContent className="flex flex-col items-center justify-center space-y-4">
             <div className="p-4 bg-slate-50 text-slate-400 rounded-full">
               <Contact className="w-10 h-10" />
             </div>
             <div>
-              <CardTitle className="text-lg">No Business Cards Yet</CardTitle>
+              <CardTitle className="text-lg">
+                {searchQuery ? "No matching Business Cards found" : "No Business Cards Yet"}
+              </CardTitle>
               <CardDescription className="max-w-xs mx-auto mt-1">
-                Design custom contact profiles with logo attachments, download real vCard files, and track QR scanning actions.
+                {searchQuery
+                  ? "Try adjusting your search query."
+                  : "Design custom contact profiles with logo attachments, download real vCard files, and track QR scanning actions."}
               </CardDescription>
             </div>
-            <Button 
-              onClick={() => setShowCreateModal(true)} 
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              Create Your First Card
-            </Button>
+            {searchQuery ? (
+              <Button variant="outline" size="sm" onClick={() => setSearchQuery("")} className="text-xs">
+                Clear Search
+              </Button>
+            ) : (
+              <Button 
+                onClick={() => setShowCreateModal(true)} 
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                Create Your First Card
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {cards.map((card) => {
+          {filteredCards.map((card) => {
             const cid = card.id || card._id
 
             return (

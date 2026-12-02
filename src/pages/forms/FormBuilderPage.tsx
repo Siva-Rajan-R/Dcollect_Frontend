@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
+import { appAlert } from "@/components/ui/popup"
 import { 
   Type, 
   AlignLeft, 
@@ -65,6 +66,7 @@ export default function FormBuilderPage() {
           type: f.type,
           label: f.name,
           required: f.options?.required || false,
+          textCase: f.options?.text_case || "none",
           choices: f.options?.choices || ["Option 1", "Option 2"],
           maxSize: f.options?.max_size || 5,
           maxFiles: f.options?.max_files || 1
@@ -75,7 +77,7 @@ export default function FormBuilderPage() {
         }
       } catch (err) {
         console.error(err)
-        alert("Error loading form details.")
+        await appAlert("Error loading form details.", { title: "Error", variant: "error" })
       } finally {
         setLoading(false)
       }
@@ -90,6 +92,7 @@ export default function FormBuilderPage() {
       type: typeId,
       label: "New Field",
       required: false,
+      textCase: (typeId === "single_line" || typeId === "paragraph" || typeId === "email") ? "none" : undefined,
       choices: typeId === "dropdown" ? ["Option 1", "Option 2"] : undefined,
       maxSize: (typeId === "image" || typeId === "file") ? 5 : undefined,
       maxFiles: (typeId === "image" || typeId === "file") ? 1 : undefined
@@ -120,7 +123,7 @@ export default function FormBuilderPage() {
     }
 
     if (!workspaceId) {
-      alert("No active workspace found. Please refresh or make sure you have workspaces.")
+      await appAlert("No active workspace found. Please refresh or make sure you have workspaces.", { title: "Workspace Required", variant: "warning" })
       return
     }
 
@@ -172,6 +175,7 @@ export default function FormBuilderPage() {
           type: f.type,
           options: {
             required: f.required,
+            text_case: f.textCase || "none",
             choices: f.choices,
             max_size: f.maxSize,
             max_files: f.maxFiles
@@ -194,11 +198,11 @@ export default function FormBuilderPage() {
 
       if (!fieldsRes.ok) throw new Error("Failed to save form fields")
       
-      alert(isEditMode ? "Form updated successfully!" : "Form created successfully!")
+      await appAlert(isEditMode ? "Form updated successfully!" : "Form created successfully!", { title: "Success", variant: "success" })
       navigate(`/forms/${formId}`)
     } catch (err: any) {
       console.error(err)
-      alert(err.message || "An error occurred while saving.")
+      await appAlert(err.message || "An error occurred while saving.", { title: "Error", variant: "error" })
     } finally {
       setSaving(false)
     }
@@ -268,7 +272,7 @@ export default function FormBuilderPage() {
                 key={field.id}
                 onClick={() => {
                   if (field.locked) {
-                    alert("Video Upload is a PRO feature and is currently locked.")
+                    void appAlert("Video Upload is a PRO feature and is currently locked.", { title: "PRO Feature", variant: "info" })
                     return
                   }
                   addField(field.id)
@@ -339,6 +343,11 @@ export default function FormBuilderPage() {
                       <p className="font-semibold text-slate-900 flex items-center text-base">
                         {field.label}
                         {field.required && <span className="text-red-500 ml-1">*</span>}
+                        {field.textCase && field.textCase !== "none" && (
+                          <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            {field.textCase === "uppercase" ? "CAPS" : field.textCase === "lowercase" ? "small" : "Capitalize"}
+                          </span>
+                        )}
                       </p>
                     )}
                     
@@ -397,6 +406,42 @@ export default function FormBuilderPage() {
                     <span className="text-sm font-semibold text-slate-700">Required Field</span>
                   </label>
                 </div>
+
+                {/* Text Case / Auto-Format Options */}
+                {(activeField.type === "single_line" || activeField.type === "paragraph" || activeField.type === "email") && (
+                  <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                    <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
+                      Auto Text Format
+                    </label>
+                    <p className="text-[11px] text-slate-400">
+                      Automatically converts submitted text into the selected case.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { value: "none", label: "Default" },
+                        { value: "uppercase", label: "ALWAYS CAPS" },
+                        { value: "lowercase", label: "always small" },
+                        { value: "capitalize", label: "Capitalize" },
+                      ].map((opt) => {
+                        const isSelected = (activeField.textCase || "none") === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => updateActiveField({ textCase: opt.value })}
+                            className={`px-2.5 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                              isSelected
+                                ? "bg-blue-50 border-blue-500 text-blue-700 shadow-xs"
+                                : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Dropdown Options */}
                 {activeField.type === "dropdown" && (

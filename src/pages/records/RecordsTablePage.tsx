@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChevronLeft, ChevronRight, FileText, Database } from "lucide-react"
+import { ChevronLeft, ChevronRight, FileText, Database, Search, Filter, X } from "lucide-react"
 import { CustomSelect } from "@/components/ui/select"
 
 interface FormItem {
@@ -32,6 +33,13 @@ export default function RecordsTablePage() {
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalRecords, setTotalRecords] = useState(0)
+
+  const [searchQuery, setSearchQuery] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [filterOptions, setFilterOptions] = useState<Record<string, string[]>>({})
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
+  const [selectedFilterField, setSelectedFilterField] = useState<string>("")
+  const [selectedFilterValue, setSelectedFilterValue] = useState<string>("")
 
   const workspaceId = localStorage.getItem("workspaceId")
 
@@ -96,7 +104,37 @@ export default function RecordsTablePage() {
     fetchForms()
   }, [workspaceId])
 
-  // 2. Fetch records when selected form or page changes
+  // Debounce search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  // Fetch filter options when selected form changes
+  useEffect(() => {
+    if (!selectedFormId) return
+    async function fetchFilterOptions() {
+      try {
+        const token = localStorage.getItem("token")
+        const res = await fetch(
+          `${import.meta.env.VITE_API_URL}/records/form/${selectedFormId}/filter-options`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        )
+        if (res.ok) {
+          const data = await res.json()
+          setFilterOptions(data || {})
+        }
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    fetchFilterOptions()
+  }, [selectedFormId])
+
+  // 2. Fetch records when selected form, page, search, or filters change
   useEffect(() => {
     if (!selectedFormId) return
 
@@ -104,8 +142,21 @@ export default function RecordsTablePage() {
       setLoadingRecords(true)
       try {
         const token = localStorage.getItem("token")
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+        })
+        if (debouncedSearch.trim()) {
+          params.set("search", debouncedSearch.trim())
+        }
+        const nonEmptyFilters = Object.fromEntries(
+          Object.entries(activeFilters).filter(([, v]) => v !== "")
+        )
+        if (Object.keys(nonEmptyFilters).length > 0) {
+          params.set("filters", JSON.stringify(nonEmptyFilters))
+        }
         const res = await fetch(
-          `${import.meta.env.VITE_API_URL}/records/form/${selectedFormId}?page=${page}&limit=10`,
+          `${import.meta.env.VITE_API_URL}/records/form/${selectedFormId}?${params.toString()}`,
           { headers: { Authorization: `Bearer ${token}` } }
         )
         if (!res.ok) throw new Error("Failed to fetch records")
@@ -121,7 +172,32 @@ export default function RecordsTablePage() {
     }
 
     fetchRecords()
-  }, [selectedFormId, page])
+  }, [selectedFormId, page, debouncedSearch, activeFilters])
+
+  const handleApplyFilter = (fieldId: string, value: string) => {
+    if (!fieldId || !value) return
+    setActiveFilters(prev => ({ ...prev, [fieldId]: value }))
+    setPage(1)
+    setSelectedFilterValue("")
+  }
+
+  const handleRemoveFilter = (fieldId: string) => {
+    setActiveFilters(prev => {
+      const next = { ...prev }
+      delete next[fieldId]
+      return next
+    })
+    setPage(1)
+  }
+
+  const handleClearAllFilters = () => {
+    setActiveFilters({})
+    setSearchQuery("")
+    setDebouncedSearch("")
+    setSelectedFilterField("")
+    setSelectedFilterValue("")
+    setPage(1)
+  }
 
   const selectedForm = forms.find(f => (f.id || (f as any)._id) === selectedFormId)
 
@@ -143,6 +219,11 @@ export default function RecordsTablePage() {
               onChange={(val) => {
                 setSelectedFormId(val)
                 setPage(1)
+                setActiveFilters({})
+                setSearchQuery("")
+                setDebouncedSearch("")
+                setSelectedFilterField("")
+                setSelectedFilterValue("")
               }}
               options={forms.map((f: any) => ({
                 value: f.id || f._id,
@@ -171,26 +252,144 @@ export default function RecordsTablePage() {
         </Card>
       ) : (
         <Card className="shadow-sm border-slate-200 bg-white">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">
-                {selectedForm?.name || "Submissions"}
-              </CardTitle>
-              <CardDescription>
-                A list of all responses submitted for this form.
-              </CardDescription>
+          <CardHeader className="pb-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center space-x-2.5">
+                  <CardTitle className="text-base font-semibold">
+                    {selectedForm?.name || "Submissions"}
+                  </CardTitle>
+                  <span className="text-xs bg-blue-50 text-blue-700 font-semibold px-2.5 py-0.5 rounded-full border border-blue-200">
+                    {totalRecords} Total
+                  </span>
+                </div>
+                <CardDescription className="mt-1">
+                  A list of all responses submitted for this form.
+                </CardDescription>
+              </div>
+
+              {/* Search Input */}
+              <div className="relative w-full md:w-72">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Search submissions..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 pr-8 h-9 text-xs border-slate-200"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-            <span className="text-xs bg-blue-50 text-blue-700 font-semibold px-2.5 py-1 rounded-full border border-blue-200">
-              {totalRecords} Total Submissions
-            </span>
+
+            {/* Field & Filled-Value Filtration Bar */}
+            {selectedForm && selectedForm.fields.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center text-xs font-semibold text-slate-500 mr-1">
+                  <Filter className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
+                  Filter by:
+                </div>
+
+                <div className="w-44">
+                  <CustomSelect
+                    value={selectedFilterField}
+                    onChange={(val) => {
+                      setSelectedFilterField(val)
+                      setSelectedFilterValue("")
+                    }}
+                    options={selectedForm.fields
+                      .filter((f: any) => f.type !== "image" && f.type !== "file")
+                      .map((f: any) => ({
+                        value: f.id || f._id,
+                        label: f.name
+                      }))}
+                    placeholder="Select field..."
+                  />
+                </div>
+
+                {selectedFilterField && (
+                  <div className="w-48">
+                    <CustomSelect
+                      value={selectedFilterValue}
+                      onChange={(val) => handleApplyFilter(selectedFilterField, val)}
+                      options={(filterOptions[selectedFilterField] || []).map((val) => ({
+                        value: val,
+                        label: val
+                      }))}
+                      placeholder={
+                        (filterOptions[selectedFilterField] || []).length > 0
+                          ? "Select filled value..."
+                          : "No values yet"
+                      }
+                    />
+                  </div>
+                )}
+
+                {Object.entries(activeFilters).map(([fid, val]) => {
+                  const fieldObj = selectedForm.fields.find((f: any) => (f.id || f._id) === fid)
+                  return (
+                    <span
+                      key={fid}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
+                    >
+                      <span className="text-blue-500">{fieldObj?.name || "Field"}:</span>
+                      <span className="font-semibold">{val}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFilter(fid)}
+                        className="hover:text-blue-900 ml-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )
+                })}
+
+                {(Object.keys(activeFilters).length > 0 || searchQuery.trim() !== "") && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearAllFilters}
+                    className="h-7 px-2 text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    Clear all
+                  </Button>
+                )}
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             {loadingRecords ? (
               <div className="text-center py-8 text-slate-500">Loading submissions...</div>
             ) : records.length === 0 ? (
               <div className="text-center py-12 text-slate-400">
-                <p className="text-sm font-medium">No responses yet</p>
-                <p className="text-xs mt-1">Submit a response using the form's public link.</p>
+                <p className="text-sm font-medium">
+                  {Object.keys(activeFilters).length > 0 || debouncedSearch
+                    ? "No matching submissions found"
+                    : "No responses yet"}
+                </p>
+                <p className="text-xs mt-1">
+                  {Object.keys(activeFilters).length > 0 || debouncedSearch
+                    ? "Try adjusting your search query or field filters."
+                    : "Submit a response using the form's public link."}
+                </p>
+                {(Object.keys(activeFilters).length > 0 || debouncedSearch) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearAllFilters}
+                    className="mt-4 text-xs"
+                  >
+                    Clear Filters
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-4">

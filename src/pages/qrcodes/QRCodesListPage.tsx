@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
-import { Link, useOutletContext } from "react-router-dom"
+import { Link, useOutletContext, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { QrCode, Plus, Calendar, ArrowUpRight, Copy, Check, Globe } from "lucide-react"
+import { appAlert } from "@/components/ui/popup"
+import { QrCode, Plus, Calendar, ArrowUpRight, Copy, Check, Globe, Search, X, Activity, Users, Target } from "lucide-react"
 
 interface QRCodeItem {
   id: string
@@ -16,15 +17,30 @@ interface QRCodeItem {
 
 export default function QRCodesListPage() {
   const workspaceId = localStorage.getItem("workspaceId")
+  const [searchParams, setSearchParams] = useSearchParams()
   const { setHeaderActions } = useOutletContext<any>()
 
   const [qrcodes, setQrcodes] = useState<QRCodeItem[]>([])
+  const [qrStats, setQrStats] = useState<{ total_qrcodes: number; total_scans: number; unique_scans: number }>({
+    total_qrcodes: 0,
+    total_scans: 0,
+    unique_scans: 0,
+  })
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState("")
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newQrName, setNewQrName] = useState("")
   const [newQrTarget, setNewQrTarget] = useState("")
   const [creating, setCreating] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (searchParams.get("create") === "true") {
+      setShowCreateModal(true)
+      searchParams.delete("create")
+      setSearchParams(searchParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     setHeaderActions(
@@ -42,12 +58,25 @@ export default function QRCodesListPage() {
     if (!workspaceId) return
     const token = localStorage.getItem("token")
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/qrcodes/workspace/${workspaceId}?page=1&limit=100`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
+      const [res, statsRes] = await Promise.all([
+        fetch(`${import.meta.env.VITE_API_URL}/qrcodes/workspace/${workspaceId}?page=1&limit=100`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetch(`${import.meta.env.VITE_API_URL}/qrcodes/workspace/${workspaceId}/stats`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+      ])
       if (res.ok) {
         const data = await res.json()
         setQrcodes(data.items || [])
+      }
+      if (statsRes.ok) {
+        const sData = await statsRes.json()
+        setQrStats({
+          total_qrcodes: sData.total_qrcodes ?? 0,
+          total_scans: sData.total_scans ?? 0,
+          unique_scans: sData.unique_scans ?? 0,
+        })
       }
     } catch (err) {
       console.error(err)
@@ -86,7 +115,7 @@ export default function QRCodesListPage() {
         fetchQRCodes()
         setTimeout(() => window.location.reload(), 300)
       } else {
-        alert("Failed to create QR Code. Please check target URL format.")
+        await appAlert("Failed to create QR Code. Please check target URL format.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -104,37 +133,136 @@ export default function QRCodesListPage() {
     setTimeout(() => setCopiedId(null), 2000)
   }
 
+  const filteredQRCodes = qrcodes.filter((qr) => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q) return true
+    return (
+      qr.name.toLowerCase().includes(q) ||
+      qr.target_url.toLowerCase().includes(q) ||
+      qr.short_id.toLowerCase().includes(q)
+    )
+  })
+
   if (loading) {
     return <div className="text-center py-12 text-slate-500">Loading QR Codes...</div>
   }
 
+  const uniqueRatio = qrStats.total_scans > 0 ? Math.round((qrStats.unique_scans / qrStats.total_scans) * 100) : 0
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total QR Codes</CardTitle>
+            <QrCode className="w-4 h-4 text-blue-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{qrStats.total_qrcodes || qrcodes.length}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Unique active destinations</p>
+          </CardContent>
+        </Card>
 
-      {qrcodes.length === 0 ? (
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Scans</CardTitle>
+            <Activity className="w-4 h-4 text-emerald-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{qrStats.total_scans}</div>
+            <p className="text-[11px] text-slate-500 mt-1">All redirection requests</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Unique Scans</CardTitle>
+            <Users className="w-4 h-4 text-indigo-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{qrStats.unique_scans}</div>
+            <p className="text-[11px] text-slate-500 mt-1">Deduplicated scanner IPs</p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 bg-white">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Unique Scan Ratio</CardTitle>
+            <Target className="w-4 h-4 text-violet-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-900">{uniqueRatio}%</div>
+            <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2">
+              <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${uniqueRatio}%` }} />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Top Toolbar: Search + Create */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search QR codes by name, URL, or code..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 pr-8 h-9 text-xs border-slate-200"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <Button
+          size="sm"
+          onClick={() => setShowCreateModal(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white h-9 text-xs font-semibold"
+        >
+          <Plus className="w-3.5 h-3.5 mr-1.5" />
+          Create QR Code
+        </Button>
+      </div>
+
+      {filteredQRCodes.length === 0 ? (
         <Card className="text-center py-16 border-dashed border-slate-200 bg-white">
           <CardContent className="flex flex-col items-center justify-center space-y-4">
             <div className="p-4 bg-slate-50 text-slate-400 rounded-full">
               <QrCode className="w-10 h-10" />
             </div>
             <div>
-              <CardTitle className="text-lg">No QR Codes Yet</CardTitle>
+              <CardTitle className="text-lg">
+                {searchQuery ? "No matching QR Codes found" : "No QR Codes Yet"}
+              </CardTitle>
               <CardDescription className="max-w-xs mx-auto mt-1">
-                Generate trackable QR redirection links to measure scans and resolve geographic demographics.
+                {searchQuery
+                  ? "Try adjusting your search query."
+                  : "Generate trackable QR redirection links to measure scans and resolve geographic demographics."}
               </CardDescription>
             </div>
-            <Button 
-              onClick={() => setShowCreateModal(true)} 
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              Create Your First QR Code
-            </Button>
+            {searchQuery ? (
+              <Button variant="outline" size="sm" onClick={() => setSearchQuery("")} className="text-xs">
+                Clear Search
+              </Button>
+            ) : (
+              <Button 
+                onClick={() => setShowCreateModal(true)} 
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                Create Your First QR Code
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {qrcodes.map((qr) => {
+          {filteredQRCodes.map((qr) => {
             const qid = qr.id || qr._id
 
             return (

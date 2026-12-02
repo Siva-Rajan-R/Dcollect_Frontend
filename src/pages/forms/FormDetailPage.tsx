@@ -3,6 +3,8 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { CustomSelect } from "@/components/ui/select"
+import { appAlert } from "@/components/ui/popup"
 import { 
   FileText, 
   Share2, 
@@ -16,7 +18,12 @@ import {
   Edit3, 
   Eye,
   Trash2,
-  Download
+  Download,
+  Search,
+  Filter,
+  X,
+  Plus,
+  Loader2
 } from "lucide-react"
 import QRCodeStyling from "qr-code-styling"
 
@@ -70,12 +77,26 @@ export default function FormDetailPage() {
   const [totalPages, setTotalPages] = useState(1)
   const [totalRecords, setTotalRecords] = useState(0)
 
+  // Search & Field-Value Filtration state
+  const [searchQuery, setSearchQuery] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [filterOptions, setFilterOptions] = useState<Record<string, string[]>>({})
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
+  const [selectedFilterField, setSelectedFilterField] = useState<string>("")
+  const [selectedFilterValue, setSelectedFilterValue] = useState<string>("")
+
   const [copied, setCopied] = useState(false)
   const [isPublic, setIsPublic] = useState(true)
 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteRecords, setDeleteRecords] = useState(true)
   const [deleting, setDeleting] = useState(false)
+
+  // Add Value Modal state
+  const [showAddValueModal, setShowAddValueModal] = useState(false)
+  const [newRecordValues, setNewRecordValues] = useState<Record<string, any>>({})
+  const [submittingRecord, setSubmittingRecord] = useState(false)
+  const [reloadTrigger, setReloadTrigger] = useState(0)
   
   const [workspaceSettings, setWorkspaceSettings] = useState<any>(null)
   const [qrCodeInstance, setQrCodeInstance] = useState<QRCodeStyling | null>(null)
@@ -93,7 +114,7 @@ export default function FormDetailPage() {
       navigate("/forms")
     } catch (err) {
       console.error(err)
-      alert("Failed to delete form.")
+      await appAlert("Failed to delete form.", { title: "Error", variant: "error" })
     } finally {
       setDeleting(false)
       setShowDeleteModal(false)
@@ -182,13 +203,55 @@ export default function FormDetailPage() {
     }
   }
 
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  // Fetch distinct filled values per field for filtration
+  useEffect(() => {
+    if (!form || !id) return
+    async function fetchFilterOptions() {
+      try {
+        const token = localStorage.getItem("token")
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/records/form/${id}/filter-options`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          setFilterOptions(data || {})
+        }
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    fetchFilterOptions()
+  }, [id, form, reloadTrigger])
+
   useEffect(() => {
     async function fetchRecords() {
       setLoadingRecords(true)
       try {
         const token = localStorage.getItem("token")
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+        })
+        if (debouncedSearch.trim()) {
+          params.set("search", debouncedSearch.trim())
+        }
+        const nonEmptyFilters = Object.fromEntries(
+          Object.entries(activeFilters).filter(([, v]) => v !== "")
+        )
+        if (Object.keys(nonEmptyFilters).length > 0) {
+          params.set("filters", JSON.stringify(nonEmptyFilters))
+        }
         const res = await fetch(
-          `${import.meta.env.VITE_API_URL}/records/form/${id}?page=${page}&limit=10`,
+          `${import.meta.env.VITE_API_URL}/records/form/${id}?${params.toString()}`,
           { headers: { Authorization: `Bearer ${token}` } }
         )
         if (!res.ok) throw new Error("Failed to fetch records")
@@ -205,7 +268,93 @@ export default function FormDetailPage() {
     if (form) {
       fetchRecords()
     }
-  }, [id, form, page])
+  }, [id, form, page, debouncedSearch, activeFilters, reloadTrigger])
+
+  const openAddValueModal = () => {
+    if (!form) return
+    const initial: Record<string, any> = {}
+    form.fields.forEach((f: any) => {
+      const fid = f.id || f._id
+      if (f.type === "checkbox") {
+        initial[fid] = false
+      } else {
+        initial[fid] = ""
+      }
+    })
+    setNewRecordValues(initial)
+    setShowAddValueModal(true)
+  }
+
+  const handleAddRecordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form || !id) return
+
+    for (const f of form.fields as any[]) {
+      const fid = f.id || f._id
+      if (f.type === "image" || f.type === "file") continue
+      if (f.options?.required) {
+        const val = newRecordValues[fid]
+        if (val === undefined || val === null || String(val).trim() === "") {
+          await appAlert(`"${f.name}" is required.`, { title: "Missing Field", variant: "warning" })
+          return
+        }
+      }
+    }
+
+    setSubmittingRecord(true)
+    try {
+      const token = localStorage.getItem("token")
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/records/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          form_id: id,
+          data: newRecordValues
+        })
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.detail || "Failed to add record")
+      }
+      setShowAddValueModal(false)
+      setNewRecordValues({})
+      setPage(1)
+      setReloadTrigger(v => v + 1)
+    } catch (err: any) {
+      console.error(err)
+      await appAlert(err.message || "Failed to add record.", { title: "Error", variant: "error" })
+    } finally {
+      setSubmittingRecord(false)
+    }
+  }
+
+  const handleApplyFilter = (fieldId: string, value: string) => {
+    if (!fieldId || !value) return
+    setActiveFilters(prev => ({ ...prev, [fieldId]: value }))
+    setPage(1)
+    setSelectedFilterValue("")
+  }
+
+  const handleRemoveFilter = (fieldId: string) => {
+    setActiveFilters(prev => {
+      const next = { ...prev }
+      delete next[fieldId]
+      return next
+    })
+    setPage(1)
+  }
+
+  const handleClearAllFilters = () => {
+    setActiveFilters({})
+    setSearchQuery("")
+    setDebouncedSearch("")
+    setSelectedFilterField("")
+    setSelectedFilterValue("")
+    setPage(1)
+  }
 
   const handleTogglePrivacy = async (publicStatus: boolean) => {
     if (!form) return
@@ -228,7 +377,7 @@ export default function FormDetailPage() {
       setIsPublic(publicStatus)
     } catch (err) {
       console.error(err)
-      alert("Failed to update sharing settings.")
+      await appAlert("Failed to update sharing settings.", { title: "Error", variant: "error" })
     }
   }
 
@@ -337,9 +486,119 @@ export default function FormDetailPage() {
       <div>
         {activeTab === "submissions" && (
           <Card className="shadow-sm border-slate-200 bg-white">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold">Collected Data</CardTitle>
-              <CardDescription>All records submitted by users for this form.</CardDescription>
+            <CardHeader className="pb-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <CardTitle className="text-base font-semibold">Collected Data</CardTitle>
+                  <CardDescription>All records submitted by users for this form.</CardDescription>
+                </div>
+
+                {/* Search Input & Add Value */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input
+                      placeholder="Search submissions..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9 pr-8 h-9 text-xs border-slate-200"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={openAddValueModal}
+                    className="bg-blue-600 hover:bg-blue-700 text-white h-9 text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Value
+                  </Button>
+                </div>
+              </div>
+
+              {/* Field & Filled-Value Filtration Bar */}
+              {form.fields.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center text-xs font-semibold text-slate-500 mr-1">
+                    <Filter className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
+                    Filter by:
+                  </div>
+
+                  <div className="w-44">
+                    <CustomSelect
+                      value={selectedFilterField}
+                      onChange={(val) => {
+                        setSelectedFilterField(val)
+                        setSelectedFilterValue("")
+                      }}
+                      options={form.fields
+                        .filter((f: any) => f.type !== "image" && f.type !== "file")
+                        .map((f: any) => ({
+                          value: f.id || f._id,
+                          label: f.name
+                        }))}
+                      placeholder="Select field..."
+                    />
+                  </div>
+
+                  {selectedFilterField && (
+                    <div className="w-48">
+                      <CustomSelect
+                        value={selectedFilterValue}
+                        onChange={(val) => handleApplyFilter(selectedFilterField, val)}
+                        options={(filterOptions[selectedFilterField] || []).map((val) => ({
+                          value: val,
+                          label: val
+                        }))}
+                        placeholder={
+                          (filterOptions[selectedFilterField] || []).length > 0
+                            ? "Select filled value..."
+                            : "No values yet"
+                        }
+                      />
+                    </div>
+                  )}
+
+                  {/* Active Filter Chips */}
+                  {Object.entries(activeFilters).map(([fid, val]) => {
+                    const fieldObj = form.fields.find((f: any) => (f.id || f._id) === fid)
+                    return (
+                      <span
+                        key={fid}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
+                      >
+                        <span className="text-blue-500">{fieldObj?.name || "Field"}:</span>
+                        <span className="font-semibold">{val}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFilter(fid)}
+                          className="hover:text-blue-900 ml-0.5"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    )
+                  })}
+
+                  {(Object.keys(activeFilters).length > 0 || searchQuery.trim() !== "") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleClearAllFilters}
+                      className="h-7 px-2 text-xs text-slate-500 hover:text-slate-800"
+                    >
+                      Clear all
+                    </Button>
+                  )}
+                </div>
+              )}
             </CardHeader>
             <CardContent>
               {loadingRecords ? (
@@ -347,8 +606,34 @@ export default function FormDetailPage() {
               ) : records.length === 0 ? (
                 <div className="text-center py-12 text-slate-400">
                   <Database className="w-8 h-8 mx-auto mb-3 opacity-50" />
-                  <p className="text-sm font-medium">No submissions yet</p>
-                  <p className="text-xs mt-1">Share the public link to start collecting responses.</p>
+                  <p className="text-sm font-medium">
+                    {Object.keys(activeFilters).length > 0 || debouncedSearch
+                      ? "No matching submissions found"
+                      : "No submissions yet"}
+                  </p>
+                  <p className="text-xs mt-1">
+                    {Object.keys(activeFilters).length > 0 || debouncedSearch
+                      ? "Try adjusting your search query or field filters."
+                      : "Share the public link to start collecting responses."}
+                  </p>
+                  {(Object.keys(activeFilters).length > 0 || debouncedSearch) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleClearAllFilters}
+                      className="mt-4 text-xs"
+                    >
+                      Clear Filters
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={openAddValueModal}
+                      className="mt-4 text-xs bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add First Value
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -559,7 +844,7 @@ export default function FormDetailPage() {
                     <Lock className={`w-5 h-5 mt-0.5 ${!isPublic ? "text-blue-600" : "text-slate-400"}`} />
                     <div>
                       <p className="font-semibold text-sm">Private</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Only logged in team members can access (Coming soon).</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Only logged in workspace team members can access.</p>
                     </div>
                   </button>
                 </div>
@@ -568,6 +853,126 @@ export default function FormDetailPage() {
           </div>
         )}
       </div>
+
+      {showAddValueModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Add Value to {form.name}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter record values directly without opening the external form.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddValueModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddRecordSubmit} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                {form.fields.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">This form has no fields configured yet.</p>
+                ) : (
+                  form.fields.map((field: any) => {
+                    const fid = field.id || field._id
+                    const val = newRecordValues[fid]
+                    const choices: string[] = field.options?.choices || field.choices || []
+
+                    return (
+                      <div key={fid} className="space-y-1.5">
+                        <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                          <span>{field.name}</span>
+                          {field.options?.required && field.type !== "image" && field.type !== "file" && (
+                            <span className="text-red-500">*</span>
+                          )}
+                        </label>
+
+                        {field.type === "paragraph" ? (
+                          <textarea
+                            rows={3}
+                            value={val ?? ""}
+                            onChange={(e) => setNewRecordValues(prev => ({ ...prev, [fid]: e.target.value }))}
+                            placeholder={`Enter ${field.name}...`}
+                            className="w-full text-sm px-3 py-2 border border-slate-200 rounded-md focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                          />
+                        ) : field.type === "dropdown" ? (
+                          <CustomSelect
+                            value={val ?? ""}
+                            onChange={(v) => setNewRecordValues(prev => ({ ...prev, [fid]: v }))}
+                            options={choices.map(c => ({ value: c, label: c }))}
+                            placeholder={`Select ${field.name}...`}
+                          />
+                        ) : field.type === "checkbox" ? (
+                          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer pt-0.5">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(val)}
+                              onChange={(e) => setNewRecordValues(prev => ({ ...prev, [fid]: e.target.checked }))}
+                              className="h-4 w-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
+                            />
+                            <span className="text-xs text-slate-600">Yes / Checked</span>
+                          </label>
+                        ) : field.type === "number" ? (
+                          <Input
+                            type="number"
+                            value={val ?? ""}
+                            onChange={(e) => setNewRecordValues(prev => ({ ...prev, [fid]: e.target.value }))}
+                            placeholder={`Enter ${field.name}...`}
+                            className="h-9 text-sm"
+                          />
+                        ) : field.type === "date" ? (
+                          <Input
+                            type="date"
+                            value={val ?? ""}
+                            onChange={(e) => setNewRecordValues(prev => ({ ...prev, [fid]: e.target.value }))}
+                            className="h-9 text-sm"
+                          />
+                        ) : field.type === "image" || field.type === "file" ? (
+                          <p className="text-[11px] text-slate-400 italic py-1">
+                            File/image uploads can be submitted via Live Preview.
+                          </p>
+                        ) : (
+                          <Input
+                            type="text"
+                            value={val ?? ""}
+                            onChange={(e) => setNewRecordValues(prev => ({ ...prev, [fid]: e.target.value }))}
+                            placeholder={`Enter ${field.name}...`}
+                            className="h-9 text-sm"
+                          />
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submittingRecord}
+                  onClick={() => setShowAddValueModal(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submittingRecord || form.fields.length === 0}
+                  className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5"
+                >
+                  {submittingRecord && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {submittingRecord ? "Saving..." : "Save Value"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showDeleteModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">

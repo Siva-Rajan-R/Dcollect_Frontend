@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useOutletContext } from "react-router-dom"
+import { appConfirm } from "@/components/ui/popup"
 import {
   Users, UserPlus, Trash2, Shield, Mail, Clock, CheckCircle2,
   XCircle, RefreshCw, Send, Info, Lock,
@@ -12,9 +13,12 @@ const SERVICES = [
   { key: "forms",     label: "Forms" },
   { key: "qrcodes",   label: "QR Codes" },
   { key: "cards",     label: "Business Cards" },
+  { key: "invoices",  label: "Sales & Invoices" },
+  { key: "emails",    label: "Email Automation" },
   { key: "tasks",     label: "Tasks Manager" },
   { key: "documents", label: "Documentation" },
   { key: "assets",    label: "Assets" },
+  { key: "settings",  label: "Settings" },
 ]
 
 const STATUS_CFG: Record<string, { label: string; cls: string; dot: string }> = {
@@ -256,7 +260,7 @@ export default function MembersPage() {
   }
 
   const handleRemove = async (userId: string) => {
-    if (!confirm("Remove this member from the workspace?")) return
+    if (!(await appConfirm("Remove this member from the workspace?", { title: "Remove Member", confirmText: "Remove" }))) return
     await fetch(`${API}/workspaces/${workspaceId}/members/${userId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
     fetchAll()
   }
@@ -274,7 +278,7 @@ export default function MembersPage() {
   }
 
   const handleCancelInvite = async (invId: string) => {
-    if (!confirm("Cancel this invitation?")) return
+    if (!(await appConfirm("Cancel this invitation?", { title: "Cancel Invitation", confirmText: "Cancel Invite" }))) return
     await fetch(`${API}/invitations/${invId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
     fetchAll()
   }

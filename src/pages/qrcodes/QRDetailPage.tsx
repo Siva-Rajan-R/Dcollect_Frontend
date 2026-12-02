@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
+import { appAlert, appConfirm } from "@/components/ui/popup"
 import { 
   ChevronLeft, 
   Copy, 
@@ -77,7 +78,7 @@ export default function QRDetailPage() {
       }
     } catch (err) {
       console.error(err)
-      alert("Error loading QR Code details.")
+      await appAlert("Error loading QR Code details.", { title: "Error", variant: "error" })
       navigate("/qrcodes")
     } finally {
       setLoading(false)
@@ -159,7 +160,7 @@ export default function QRDetailPage() {
       if (res.ok) {
         setSaveSuccessMsg("Branding parameters updated successfully!")
       } else {
-        alert("Failed to update branding settings.")
+        await appAlert("Failed to update branding settings.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -196,7 +197,7 @@ export default function QRDetailPage() {
           setTimeout(() => window.location.reload(), 300)
         }
       } else {
-        alert("Failed to update QR details.")
+        await appAlert("Failed to update QR details.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -206,7 +207,7 @@ export default function QRDetailPage() {
   }
 
   const handleDeleteQR = async () => {
-    if (!id || !confirm("Are you sure you want to delete this QR Code? This action cannot be undone.")) return
+    if (!id || !(await appConfirm("Are you sure you want to delete this QR Code? This action cannot be undone.", { title: "Delete QR Code", confirmText: "Delete" }))) return
     setDeleting(true)
     const token = localStorage.getItem("token")
     try {
@@ -219,7 +220,7 @@ export default function QRDetailPage() {
         navigate("/qrcodes")
         setTimeout(() => window.location.reload(), 300)
       } else {
-        alert("Failed to delete QR Code.")
+        await appAlert("Failed to delete QR Code.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)

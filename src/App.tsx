@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import LoginPage from "@/pages/auth/LoginPage"
 import RegisterPage from "@/pages/auth/RegisterPage"
+import DAuthCallbackPage from "@/pages/auth/DAuthCallbackPage"
 import DashboardLayout from "@/layouts/DashboardLayout"
 import DashboardPage from "@/pages/dashboard/DashboardPage"
 import FormsListPage from "@/pages/forms/FormsListPage"
@@ -20,19 +21,26 @@ import PublicCardPage from "@/pages/public/PublicCardPage"
 import DocumentsPage from "@/pages/documents/DocumentsPage"
 import TasksPage from "@/pages/tasks/TasksPage"
 import AssetsPage from "@/pages/assets/AssetsPage"
+import InvoicesListPage from "@/pages/invoices/InvoicesListPage"
+import InvoiceBuilderPage from "@/pages/invoices/InvoiceBuilderPage"
+import EmailCampaignsPage from "@/pages/emails/EmailCampaignsPage"
+import CampaignComposerPage from "@/pages/emails/CampaignComposerPage"
 import AcceptInvitePage from "@/pages/public/AcceptInvitePage"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { PopupProvider } from "@/components/ui/popup"
 
 const queryClient = new QueryClient()
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <PopupProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/auth/callback" element={<DAuthCallbackPage />} />
           
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
@@ -49,6 +57,11 @@ function App() {
             <Route path="/cards" element={<CardsListPage />} />
             <Route path="/cards/dashboard" element={<CardDashboardPage />} />
             <Route path="/cards/:id" element={<CardDetailPage />} />
+            <Route path="/invoices" element={<InvoicesListPage />} />
+            <Route path="/invoices/new" element={<InvoiceBuilderPage />} />
+            <Route path="/invoices/:id/edit" element={<InvoiceBuilderPage />} />
+            <Route path="/emails" element={<EmailCampaignsPage />} />
+            <Route path="/emails/campaigns/new" element={<CampaignComposerPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/assets" element={<AssetsPage />} />
@@ -59,6 +72,7 @@ function App() {
           <Route path="/invite/accept" element={<AcceptInvitePage />} />
         </Routes>
       </BrowserRouter>
+      </PopupProvider>
     </QueryClientProvider>
   )
 }

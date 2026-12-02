@@ -1,19 +1,15 @@
 import { useEffect, useState, useRef } from "react"
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
+import { appAlert, appConfirm, appPrompt } from "@/components/ui/popup"
 import { 
-  LayoutDashboard, 
   Settings, 
   Users, 
   FileText, 
-  Database,
   Bell,
   ChevronDown,
   Plus,
   LogOut,
   Folder,
-  FolderOpen,
-  ChevronRight,
-  BarChart3,
   QrCode,
   Contact,
   BookOpen,
@@ -26,7 +22,9 @@ import {
   Radio,
   Check,
   Sun,
-  Moon
+  Moon,
+  Receipt,
+  Mail
 } from "lucide-react"
 
 interface NotificationItem {
@@ -67,6 +65,8 @@ export default function DashboardLayout() {
       if (path.includes("/dashboard")) return { title: "Business Cards Analytics", subtitle: "Aggregated tracking metrics for digital profiles and scan telemetry." }
       return { title: "Business Card Designer", subtitle: "Configure digital business profile cards, QR configurations, and visitor records." }
     }
+    if (path.startsWith("/invoices")) return { title: "Sales & Invoicing", subtitle: "Create customizable professional invoices, track payment status, and dispatch directly to client emails." }
+    if (path.startsWith("/emails")) return { title: "Email Automation & Campaigns", subtitle: "Send bulk personalized emails, attach customized invoices, and manage multi-channel email delivery." }
     if (path.startsWith("/documents")) return { title: "Notes & Documentations", subtitle: "Collaborative rich text documentation, folder organization, and discussions." }
     if (path.startsWith("/tasks")) return { title: "Workspace Task Tracker", subtitle: "Organize project tasks, track sprint progress, and assign members." }
     if (path.startsWith("/assets")) return { title: "Workspace Assets Manager", subtitle: "Manage documents, images, templates, and set access permissions." }
@@ -83,18 +83,6 @@ export default function DashboardLayout() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [headerActions, setHeaderActions] = useState<React.ReactNode | null>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
-
-  const [sidebarForms, setSidebarForms] = useState<any[]>([])
-  const [expandedForms, setExpandedForms] = useState<Record<string, boolean>>({})
-  const [isFormsExpanded, setIsFormsExpanded] = useState(true)
-
-  const [sidebarQRs, setSidebarQRs] = useState<any[]>([])
-  const [expandedQRs, setExpandedQRs] = useState<Record<string, boolean>>({})
-  const [isQRsExpanded, setIsQRsExpanded] = useState(true)
-
-  const [sidebarCards, setSidebarCards] = useState<any[]>([])
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
-  const [isCardsExpanded, setIsCardsExpanded] = useState(true)
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [isNotifOpen, setIsNotifOpen] = useState(false)
@@ -125,6 +113,8 @@ export default function DashboardLayout() {
     { name: "Forms", path: "/forms", icon: FileText },
     { name: "QR Codes", path: "/qrcodes", icon: QrCode },
     { name: "Business Cards", path: "/cards", icon: Contact },
+    { name: "Sales & Invoices", path: "/invoices", icon: Receipt },
+    { name: "Email Automation", path: "/emails", icon: Mail },
     { name: "Documentation", path: "/documents", icon: BookOpen },
     { name: "Task Tracker", path: "/tasks", icon: CheckSquare },
     { name: "Asset Manager", path: "/assets", icon: Folder },
@@ -284,32 +274,6 @@ export default function DashboardLayout() {
         activeWsId = activeWs.id || activeWs._id
         localStorage.setItem("workspaceId", activeWsId)
       }
-      if (activeWsId) {
-        const formsRes = await fetch(`${import.meta.env.VITE_API_URL}/forms/workspace/${activeWsId}?page=1&limit=100`, { headers: { Authorization: `Bearer ${token}` } })
-        if (formsRes.ok) {
-          const formsData = await formsRes.json()
-          setSidebarForms(formsData.items || [])
-          const expanded: Record<string, boolean> = {}
-          formsData.items?.forEach((f: any) => { expanded[f.id || f._id] = true })
-          setExpandedForms(expanded)
-        }
-        const qrsRes = await fetch(`${import.meta.env.VITE_API_URL}/qrcodes/workspace/${activeWsId}?page=1&limit=100`, { headers: { Authorization: `Bearer ${token}` } })
-        if (qrsRes.ok) {
-          const qrsData = await qrsRes.json()
-          setSidebarQRs(qrsData.items || [])
-          const expandedQ: Record<string, boolean> = {}
-          qrsData.items?.forEach((q: any) => { expandedQ[q.id || q._id] = true })
-          setExpandedQRs(expandedQ)
-        }
-        const cardsRes = await fetch(`${import.meta.env.VITE_API_URL}/cards/workspace/${activeWsId}?page=1&limit=100`, { headers: { Authorization: `Bearer ${token}` } })
-        if (cardsRes.ok) {
-          const cardsData = await cardsRes.json()
-          setSidebarCards(cardsData.items || [])
-          const expandedC: Record<string, boolean> = {}
-          cardsData.items?.forEach((c: any) => { expandedC[c.id || c._id] = true })
-          setExpandedCards(expandedC)
-        }
-      }
       const userRes = await fetch(`${import.meta.env.VITE_API_URL}/auth/me`, { method: "POST", headers: { Authorization: `Bearer ${token}` } })
       if (userRes.ok) setCurrentUser(await userRes.json())
     } catch (err) { console.error(err) }
@@ -332,7 +296,7 @@ export default function DashboardLayout() {
   }
 
   const handleDeleteWorkspace = async (ws: any) => {
-    if (!confirm(`Are you sure you want to delete workspace "${ws.name}"? This action is permanent and deletes all associated records.`)) return
+    if (!(await appConfirm(`Are you sure you want to delete workspace "${ws.name}"? This action is permanent and deletes all associated records.`, { title: "Delete Workspace", confirmText: "Delete Workspace" }))) return
     const token = localStorage.getItem("token")
     try {
       const wsId = ws.id || ws._id
@@ -350,12 +314,12 @@ export default function DashboardLayout() {
       window.location.reload()
     } catch (err) {
       console.error(err)
-      alert("Failed to delete workspace.")
+      await appAlert("Failed to delete workspace.", { title: "Error", variant: "error" })
     }
   }
 
   const handleCreateWorkspace = async () => {
-    const name = prompt("Enter new workspace name:")
+    const name = await appPrompt("Enter new workspace name:", { title: "Create Workspace", placeholder: "e.g. Acme Team", confirmText: "Create" })
     if (!name || name.trim() === "") return
     const token = localStorage.getItem("token")
     try {
@@ -370,7 +334,7 @@ export default function DashboardLayout() {
       setWorkspaceName(newWs.name)
       setIsDropdownOpen(false)
       window.location.reload()
-    } catch (err) { console.error(err); alert("Failed to create workspace.") }
+    } catch (err) { console.error(err); await appAlert("Failed to create workspace.", { title: "Error", variant: "error" }) }
   }
 
   const handleLogout = () => {
@@ -385,142 +349,86 @@ export default function DashboardLayout() {
     const isActive = location.pathname.startsWith(item.path)
 
     if (item.name === "Forms") {
+      const isSubActive = location.pathname.startsWith("/forms") || location.pathname === "/dashboard" || location.pathname.startsWith("/records")
       return (
         <div key="forms-group" className="space-y-1">
-          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive ? "bg-blue-50 text-blue-700 font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isSubActive ? "bg-blue-50 text-blue-700 font-semibold dark:bg-zinc-900 dark:text-blue-400 border border-transparent dark:border-zinc-800" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900/80 hover:text-slate-900 dark:hover:text-zinc-100"}`}>
             <Link to="/forms" className="flex items-center flex-1">
-              <FileText className={`mr-3 h-4 w-4 ${isActive ? "text-blue-600" : "text-slate-400"}`} />
+              <FileText className={`mr-3 h-4 w-4 ${isSubActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
               <span>Forms</span>
             </Link>
-            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsFormsExpanded(!isFormsExpanded) }} className="p-1 hover:bg-slate-200/50 rounded transition-colors text-slate-400 hover:text-slate-700">
-              {isFormsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
+            <Link to="/forms/new" title="Create New Form" className="p-1 hover:bg-blue-100 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 rounded transition-colors">
+              <Plus className="w-3.5 h-3.5" />
+            </Link>
           </div>
-          {isFormsExpanded && (
-            <div className="pl-4 border-l border-slate-100 ml-5 space-y-1 py-1">
-              <Link to="/dashboard" className={`flex items-center px-2 py-1.5 rounded text-xs font-semibold transition-colors ${location.pathname === "/dashboard" || location.pathname === "/" ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                <LayoutDashboard className="mr-2 h-3.5 w-3.5 text-slate-400" /><span>Forms Dashboard</span>
-              </Link>
-              <div className="border-t border-slate-100 my-1" />
-              {sidebarForms.map((formObj: any) => {
-                const fid = formObj.id || formObj._id
-                const isExp = expandedForms[fid] ?? true
-                return (
-                  <div key={fid} className="space-y-1">
-                    <button onClick={() => setExpandedForms(prev => ({ ...prev, [fid]: !isExp }))} className="w-full flex items-center justify-between py-1 px-2 rounded hover:bg-slate-50 text-slate-600 hover:text-slate-950 transition-colors text-left">
-                      <div className="flex items-center text-xs font-semibold truncate space-x-1.5">
-                        {isExp ? <FolderOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" /> : <Folder className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                        <span className="truncate max-w-[130px]">{formObj.title || formObj.name}</span>
-                      </div>
-                      {isExp ? <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" /> : <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />}
-                    </button>
-                    {isExp && (
-                      <div className="pl-5 space-y-1">
-                        <Link to={`/forms/${fid}?tab=fields`} className={`flex items-center px-2 py-1 rounded text-[11px] font-medium transition-colors ${location.pathname === `/forms/${fid}` && location.search.includes("tab=fields") ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                          <BarChart3 className="mr-1.5 h-3 w-3 text-slate-400" /><span>Details</span>
-                        </Link>
-                        <Link to={`/forms/${fid}?tab=submissions`} className={`flex items-center px-2 py-1 rounded text-[11px] font-medium transition-colors ${location.pathname === `/forms/${fid}` && (location.search.includes("tab=submissions") || location.search === "") ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                          <Database className="mr-1.5 h-3 w-3 text-slate-400" /><span>Records</span>
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
         </div>
       )
     }
 
     if (item.name === "QR Codes") {
+      const isSubActive = location.pathname.startsWith("/qrcodes")
       return (
         <div key="qrcodes-group" className="space-y-1">
-          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive ? "bg-blue-50 text-blue-700 font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isSubActive ? "bg-blue-50 text-blue-700 font-semibold dark:bg-zinc-900 dark:text-blue-400 border border-transparent dark:border-zinc-800" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900/80 hover:text-slate-900 dark:hover:text-zinc-100"}`}>
             <Link to="/qrcodes" className="flex items-center flex-1">
-              <QrCode className={`mr-3 h-4 w-4 ${isActive ? "text-blue-600" : "text-slate-400"}`} />
+              <QrCode className={`mr-3 h-4 w-4 ${isSubActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
               <span>QR Codes</span>
             </Link>
-            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsQRsExpanded(!isQRsExpanded) }} className="p-1 hover:bg-slate-200/50 rounded transition-colors text-slate-400 hover:text-slate-700">
-              {isQRsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
+            <Link to="/qrcodes?create=true" title="Create New QR Code" className="p-1 hover:bg-blue-100 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 rounded transition-colors">
+              <Plus className="w-3.5 h-3.5" />
+            </Link>
           </div>
-          {isQRsExpanded && (
-            <div className="pl-4 border-l border-slate-100 ml-5 space-y-1 py-1">
-              <Link to="/qrcodes/dashboard" className={`flex items-center px-2 py-1.5 rounded text-xs font-semibold transition-colors ${location.pathname === "/qrcodes/dashboard" ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                <LayoutDashboard className="mr-2 h-3.5 w-3.5 text-slate-400" /><span>QR Dashboard</span>
-              </Link>
-              <div className="border-t border-slate-100 my-1" />
-              {sidebarQRs.map((qrObj: any) => {
-                const qid = qrObj.id || qrObj._id
-                const isExp = expandedQRs[qid] ?? true
-                return (
-                  <div key={qid} className="space-y-1">
-                    <button onClick={() => setExpandedQRs(prev => ({ ...prev, [qid]: !isExp }))} className="w-full flex items-center justify-between py-1 px-2 rounded hover:bg-slate-50 text-slate-600 hover:text-slate-950 transition-colors text-left">
-                      <div className="flex items-center text-xs font-semibold truncate space-x-1.5">
-                        {isExp ? <FolderOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" /> : <Folder className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                        <span className="truncate max-w-[130px]">{qrObj.name}</span>
-                      </div>
-                      {isExp ? <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" /> : <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />}
-                    </button>
-                    {isExp && (
-                      <div className="pl-5 space-y-1">
-                        <Link to={`/qrcodes/${qid}`} className={`flex items-center px-2 py-1 rounded text-[11px] font-medium transition-colors ${location.pathname === `/qrcodes/${qid}` ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                          <BarChart3 className="mr-1.5 h-3 w-3 text-slate-400" /><span>Details</span>
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
         </div>
       )
     }
 
     if (item.name === "Business Cards") {
+      const isSubActive = location.pathname.startsWith("/cards")
       return (
         <div key="cards-group" className="space-y-1">
-          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive ? "bg-blue-50 text-blue-700 font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isSubActive ? "bg-blue-50 text-blue-700 font-semibold dark:bg-zinc-900 dark:text-blue-400 border border-transparent dark:border-zinc-800" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900/80 hover:text-slate-900 dark:hover:text-zinc-100"}`}>
             <Link to="/cards" className="flex items-center flex-1">
-              <Contact className={`mr-3 h-4 w-4 ${isActive ? "text-blue-600" : "text-slate-400"}`} />
+              <Contact className={`mr-3 h-4 w-4 ${isSubActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
               <span>Business Cards</span>
             </Link>
-            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsCardsExpanded(!isCardsExpanded) }} className="p-1 hover:bg-slate-200/50 rounded transition-colors text-slate-400 hover:text-slate-700">
-              {isCardsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
+            <Link to="/cards?create=true" title="Create New Business Card" className="p-1 hover:bg-blue-100 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 rounded transition-colors">
+              <Plus className="w-3.5 h-3.5" />
+            </Link>
           </div>
-          {isCardsExpanded && (
-            <div className="pl-4 border-l border-slate-100 ml-5 space-y-1 py-1">
-              <Link to="/cards/dashboard" className={`flex items-center px-2 py-1.5 rounded text-xs font-semibold transition-colors ${location.pathname === "/cards/dashboard" ? "bg-slate-100 text-blue-700 font-bold" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                <LayoutDashboard className="mr-2 h-3.5 w-3.5 text-slate-400" /><span>Cards Dashboard</span>
-              </Link>
-              <div className="border-t border-slate-100 my-1" />
-              {sidebarCards.map((cardObj: any) => {
-                const cid = cardObj.id || cardObj._id
-                const isExp = expandedCards[cid] ?? true
-                return (
-                  <div key={cid} className="space-y-1">
-                    <button onClick={() => setExpandedCards(prev => ({ ...prev, [cid]: !isExp }))} className="w-full flex items-center justify-between py-1 px-2 rounded hover:bg-slate-50 text-slate-600 hover:text-slate-950 transition-colors text-left">
-                      <div className="flex items-center text-xs font-semibold truncate space-x-1.5">
-                        {isExp ? <FolderOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" /> : <Folder className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                        <span className="truncate max-w-[130px]">{cardObj.name}</span>
-                      </div>
-                      {isExp ? <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" /> : <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />}
-                    </button>
-                    {isExp && (
-                      <div className="pl-5 space-y-1">
-                        <Link to={`/cards/${cid}`} className={`flex items-center px-2 py-1 rounded text-[11px] font-medium transition-colors ${location.pathname === `/cards/${cid}` ? "bg-slate-100 dark:bg-zinc-900 text-blue-700 dark:text-blue-400 font-bold" : "text-slate-500 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-900 hover:text-slate-800 dark:hover:text-zinc-200"}`}>
-                          <BarChart3 className="mr-1.5 h-3 w-3 text-slate-400" /><span>Details</span>
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
+        </div>
+      )
+    }
+
+    if (item.name === "Sales & Invoices") {
+      const isSubActive = location.pathname.startsWith("/invoices")
+      return (
+        <div key="invoices-group" className="space-y-1">
+          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isSubActive ? "bg-blue-50 text-blue-700 font-semibold dark:bg-zinc-900 dark:text-blue-400 border border-transparent dark:border-zinc-800" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900/80 hover:text-slate-900 dark:hover:text-zinc-100"}`}>
+            <Link to="/invoices" className="flex items-center flex-1">
+              <Receipt className={`mr-3 h-4 w-4 ${isSubActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
+              <span>Sales & Invoices</span>
+            </Link>
+            <Link to="/invoices/new" title="Create New Invoice" className="p-1 hover:bg-blue-100 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 rounded transition-colors">
+              <Plus className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      )
+    }
+
+    if (item.name === "Email Automation") {
+      const isSubActive = location.pathname.startsWith("/emails")
+      return (
+        <div key="emails-group" className="space-y-1">
+          <div className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${isSubActive ? "bg-blue-50 text-blue-700 font-semibold dark:bg-zinc-900 dark:text-blue-400 border border-transparent dark:border-zinc-800" : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900/80 hover:text-slate-900 dark:hover:text-zinc-100"}`}>
+            <Link to="/emails" className="flex items-center flex-1">
+              <Mail className={`mr-3 h-4 w-4 ${isSubActive ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-zinc-500"}`} />
+              <span>Email Automation</span>
+            </Link>
+            <Link to="/emails/campaigns/new" title="New Bulk Campaign" className="p-1 hover:bg-blue-100 dark:hover:bg-zinc-800 text-blue-600 dark:text-blue-400 rounded transition-colors">
+              <Plus className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       )
     }
@@ -540,9 +448,17 @@ export default function DashboardLayout() {
       <aside className="w-64 flex flex-col border-r border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 h-full shrink-0 overflow-hidden transition-colors duration-200">
 
         {/* Brand */}
-        <div className="h-14 flex items-center px-4 border-b border-slate-200 dark:border-zinc-800/80 shrink-0">
-          <div className="w-6 h-6 bg-blue-600 rounded-md mr-2 flex items-center justify-center text-white font-bold text-xs">D</div>
-          <span className="font-semibold text-sm text-slate-900 dark:text-white">DCollect</span>
+        <div className="h-14 flex items-center gap-2 px-4 border-b border-slate-200 dark:border-zinc-800/80 shrink-0">
+          <img
+            src="/dcollect-icon.png"
+            alt="DCollect icon"
+            className="w-7 h-7 object-contain shrink-0"
+          />
+          <img
+            src="/dcollect-wordmark.png"
+            alt="DCollect"
+            className="h-5 object-contain dark:bg-white/95 dark:px-1.5 dark:py-0.5 dark:rounded-md"
+          />
         </div>
 
         {/* Workspace Selector */}
@@ -623,6 +539,8 @@ export default function DashboardLayout() {
               {renderNavItem("Forms")}
               {renderNavItem("QR Codes")}
               {renderNavItem("Business Cards")}
+              {renderNavItem("Sales & Invoices")}
+              {renderNavItem("Email Automation")}
             </div>
 
             {/* Work Management */}

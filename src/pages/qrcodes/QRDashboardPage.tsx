@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { appAlert } from "@/components/ui/popup"
 import { QrCode, Plus, Users, Target, Activity, ArrowUpRight, Check, Copy } from "lucide-react"
 
 export default function QRDashboardPage() {
@@ -80,7 +81,7 @@ export default function QRDashboardPage() {
         // Wait 300ms then reload layout to update sidebar
         setTimeout(() => window.location.reload(), 300)
       } else {
-        alert("Failed to create QR Code. Please check target URL format.")
+        await appAlert("Failed to create QR Code. Please check target URL format.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)

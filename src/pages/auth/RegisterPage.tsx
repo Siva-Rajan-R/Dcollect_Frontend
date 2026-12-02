@@ -1,136 +1,102 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import * as z from "zod"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form"
-
-const registerSchema = z.object({
-  email: z.string().email({ message: "Invalid email address." }),
-  password: z.string().min(8, { message: "Password must be at least 8 characters." }),
-  confirmPassword: z.string()
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-})
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Loader2, ShieldCheck } from "lucide-react"
+import { appAlert } from "@/components/ui/popup"
 
 export default function RegisterPage() {
-  const [isLoading, setIsLoading] = useState(false)
-  const navigate = useNavigate()
+  const [dauthLoading, setDauthLoading] = useState(false)
 
-  const form = useForm<z.infer<typeof registerSchema>>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      confirmPassword: "",
-    },
-  })
-
-  async function onSubmit(values: z.infer<typeof registerSchema>) {
-    setIsLoading(true)
+  async function onDAuthLogin() {
+    setDauthLoading(true)
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/register`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: values.email,
-          password: values.password,
-        }),
-      })
+      const redirectUri =
+        import.meta.env.VITE_DAUTH_REDIRECT_URI ||
+        `${window.location.origin}/auth/callback`
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.detail || "Registration failed.")
+      const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api/v1"
+
+      try {
+        const response = await fetch(
+          `${apiUrl}/auth/dauth/url?redirect_uri=${encodeURIComponent(redirectUri)}`
+        )
+        if (response.ok) {
+          const data = await response.json()
+          if (data.url) {
+            window.location.href = data.url
+            return
+          }
+        }
+      } catch (err) {
+        console.warn("Backend auth URL request failed, falling back to direct DAuth URL", err)
       }
 
-      alert("Registration successful! Redirecting to login.")
-      navigate("/login")
+      const clientId =
+        import.meta.env.VITE_DAUTH_CLIENT_ID ||
+        "DAuth-FwDdJUzRGL0fGnjUKLWzLeAIlSpicaJEjRwrxZ24BOM"
+      const dauthApi = import.meta.env.VITE_DAUTH_API_URL || "https://api.dauth.debuggerstechnologies.com"
+      const directRes = await fetch(`${dauthApi}/auth`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apikey: clientId, flow_type: "signup" })
+      })
+      if (directRes.ok) {
+        const directData = await directRes.json()
+        if (directData.signin_url) {
+          window.location.href = directData.signin_url
+          return
+        }
+      }
+      throw new Error("Unable to establish connection to DAuth. Please try again.")
     } catch (error: any) {
-      console.error(error)
-      alert(error.message || "An error occurred during registration.")
-    } finally {
-      setIsLoading(false)
+      await appAlert(error.message || "Failed to initiate DAuth login.", { title: "Registration Error", variant: "error" })
+      setDauthLoading(false)
     }
   }
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
-      <Card className="w-full max-w-md shadow-sm border-slate-200">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold tracking-tight text-center">Create an account</CardTitle>
-          <CardDescription className="text-center text-slate-500">
-            Enter your email below to create your DCollect workspace.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input placeholder="name@company.com" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" placeholder="••••••••" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="confirmPassword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Confirm Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" placeholder="••••••••" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
-                {isLoading ? "Creating account..." : "Sign Up"}
-              </Button>
-            </form>
-          </Form>
-        </CardContent>
-        <CardFooter className="flex flex-col space-y-4">
-          <div className="text-sm text-center text-slate-500">
-            Already have an account?{" "}
-            <Link to="/login" className="text-blue-600 font-medium hover:underline">
-              Sign in
-            </Link>
+    <div className="flex min-h-screen w-screen items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 p-4">
+      <Card className="w-full max-w-sm rounded-2xl border border-slate-200/90 bg-white p-2 shadow-lg shadow-slate-200/50">
+        <CardHeader className="space-y-3 pb-6 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-500/25">
+            <ShieldCheck className="h-6 w-6" />
           </div>
-        </CardFooter>
+
+          <div className="space-y-1">
+            <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
+              Sign In
+            </CardTitle>
+            <CardDescription className="text-xs text-slate-500">
+              Access your workspace and data collection suite
+            </CardDescription>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-5 px-6 pb-6">
+          <Button
+            type="button"
+            onClick={onDAuthLogin}
+            disabled={dauthLoading}
+            className="w-full h-12 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white flex items-center justify-center gap-2 rounded-xl font-semibold shadow-md transition-all cursor-pointer text-sm"
+          >
+            {dauthLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-white" />
+            ) : null}
+            <span>{dauthLoading ? "Signing in..." : "Sign In"}</span>
+          </Button>
+
+          <p className="text-center text-[11px] leading-relaxed text-slate-400 px-2">
+            By signing up, you accept our{" "}
+            <a href="#terms" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+              Terms of Service
+            </a>{" "}
+            and{" "}
+            <a href="#privacy" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+              Privacy Policy
+            </a>
+            .
+          </p>
+        </CardContent>
       </Card>
     </div>
   )

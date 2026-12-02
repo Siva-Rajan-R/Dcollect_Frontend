@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
+import { appConfirm } from "@/components/ui/popup"
 import { 
   Plus, 
   Trash, 
@@ -617,7 +618,7 @@ export default function TasksPage() {
   }
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirm("Are you sure you want to delete this task?")) return
+    if (!(await appConfirm("Are you sure you want to delete this task?", { title: "Delete Task", confirmText: "Delete" }))) return
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/tasks/${taskId}`, {
         method: "DELETE",

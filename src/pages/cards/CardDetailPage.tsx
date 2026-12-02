@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { appAlert, appConfirm } from "@/components/ui/popup"
 import { 
   ChevronLeft, 
   Copy, 
@@ -75,7 +76,7 @@ export default function CardDetailPage() {
       }
     } catch (err) {
       console.error(err)
-      alert("Error loading business card details.")
+      await appAlert("Error loading business card details.", { title: "Error", variant: "error" })
       navigate("/cards")
     } finally {
       setLoading(false)
@@ -155,7 +156,7 @@ export default function CardDetailPage() {
           }
         }
       } else {
-        alert("Upload failed. Make sure storage service is running.")
+        await appAlert("Upload failed. Make sure storage service is running.", { title: "Upload Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -191,7 +192,7 @@ export default function CardDetailPage() {
           setTimeout(() => window.location.reload(), 300)
         }
       } else {
-        alert("Failed to update card details.")
+        await appAlert("Failed to update card details.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)
@@ -201,7 +202,7 @@ export default function CardDetailPage() {
   }
 
   const handleDelete = async () => {
-    if (!id || !confirm("Are you sure you want to delete this business card? This will also remove all associated scan logs.")) return
+    if (!id || !(await appConfirm("Are you sure you want to delete this business card? This will also remove all associated scan logs.", { title: "Delete Business Card", confirmText: "Delete" }))) return
     setDeleting(true)
     const token = localStorage.getItem("token")
     try {
@@ -213,7 +214,7 @@ export default function CardDetailPage() {
         navigate("/cards")
         setTimeout(() => window.location.reload(), 300)
       } else {
-        alert("Failed to delete card.")
+        await appAlert("Failed to delete card.", { title: "Error", variant: "error" })
       }
     } catch (err) {
       console.error(err)

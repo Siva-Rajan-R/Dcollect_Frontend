@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { appAlert, appConfirm } from "@/components/ui/popup"
 import {
   FileText, Plus, Trash, Search,
   Upload, Folder, FolderOpen, FolderPlus, ChevronRight, ChevronDown, X,
@@ -556,7 +557,7 @@ export default function DocumentsPage() {
   // ── Delete Doc ──────────────────────────────────────────────────────────────
   const handleDeleteDocument = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm("Delete this document?")) return
+    if (!(await appConfirm("Delete this document?", { title: "Delete Document", confirmText: "Delete" }))) return
     const res = await fetch(`${import.meta.env.VITE_API_URL}/documents/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
     if (res.ok) {
       setDocuments(prev => prev.filter(d => (d.id || d._id) !== id))
@@ -578,12 +579,12 @@ export default function DocumentsPage() {
       setFolders(prev => [...prev, nf])
       setIsFolderModalOpen(false); setNewFolderName(""); setNewFolderParentId(null)
       if (newFolderParentId) setExpandedFolders(prev => new Set([...prev, newFolderParentId!]))
-    } else { const err = await res.json(); alert(err.detail || "Failed") }
+    } else { const err = await res.json(); await appAlert(err.detail || "Failed", { title: "Error", variant: "error" }) }
   }
 
   const handleDeleteFolder = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm("Delete this folder? Contents will move to its parent.")) return
+    if (!(await appConfirm("Delete this folder? Contents will move to its parent.", { title: "Delete Folder", confirmText: "Delete" }))) return
     const res = await fetch(`${import.meta.env.VITE_API_URL}/storage/folders/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
     if (res.ok) {
       const del = folders.find(f => (f.id || f._id) === id)
@@ -701,13 +702,13 @@ export default function DocumentsPage() {
 
   // ── Delete workspace asset ───────────────────────────────────────────────────
   const handleDeleteAsset = async (assetId: string) => {
-    if (!confirm("Delete this asset permanently?")) return
+    if (!(await appConfirm("Delete this asset permanently?", { title: "Delete Asset", confirmText: "Delete" }))) return
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/storage/attachments/${assetId}`, {
         method: "DELETE", headers: { Authorization: `Bearer ${token}` }
       })
       if (res.ok) setAssets(prev => prev.filter(a => (a.id || a._id) !== assetId))
-      else { const e = await res.json().catch(() => ({})); alert(e.detail || "Delete failed") }
+      else { const e = await res.json().catch(() => ({})); await appAlert(e.detail || "Delete failed", { title: "Error", variant: "error" }) }
     } catch (err) { console.error(err) }
   }
 

@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { CheckCircle2, Globe, AlertCircle, Lock, FileText } from "lucide-react"
 import { CustomSelect } from "@/components/ui/select"
+import { appAlert } from "@/components/ui/popup"
 
 interface FormField {
   id: string
@@ -14,6 +15,7 @@ interface FormField {
     required?: boolean
     placeholder?: string
     choices?: string[]
+    text_case?: string
   }
 }
 
@@ -22,6 +24,9 @@ interface FormDetails {
   workspace_id: string
   name: string
   description?: string
+  settings?: {
+    is_public?: boolean
+  }
   fields: FormField[]
 }
 
@@ -39,12 +44,20 @@ export default function PublicFormPage() {
     async function fetchPublicForm() {
       setLoading(true)
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/forms/public/${id}`)
+        const token = localStorage.getItem("token")
+        const headers: Record<string, string> = {}
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`
+        }
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/forms/public/${id}`, {
+          headers
+        })
         if (!res.ok) {
+          const errData = await res.json().catch(() => null)
           if (res.status === 403) {
-            throw new Error("This form is private.")
+            throw new Error(errData?.detail || "This form is private. Only logged in workspace members can access it.")
           }
-          throw new Error("Failed to load form details")
+          throw new Error(errData?.detail || "Failed to load form details")
         }
         const data = await res.json()
         setForm(data)
@@ -69,11 +82,37 @@ export default function PublicFormPage() {
     fetchPublicForm()
   }, [id])
 
-  const handleInputChange = (fieldId: string, value: any) => {
+  const formatTextCase = (value: string, textCase?: string) => {
+    if (!textCase || textCase === "none") return value
+    if (textCase === "uppercase") return value.toUpperCase()
+    if (textCase === "lowercase") return value.toLowerCase()
+    if (textCase === "capitalize") {
+      return value
+        .split(" ")
+        .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ""))
+        .join(" ")
+    }
+    return value
+  }
+
+  const handleInputChange = (fieldId: string, value: any, textCase?: string) => {
+    const finalVal =
+      typeof value === "string" && (textCase === "uppercase" || textCase === "lowercase")
+        ? formatTextCase(value, textCase)
+        : value
     setFormData((prev) => ({
       ...prev,
-      [fieldId]: value,
+      [fieldId]: finalVal,
     }))
+  }
+
+  const handleInputBlur = (fieldId: string, value: any, textCase?: string) => {
+    if (typeof value === "string" && textCase && textCase !== "none") {
+      setFormData((prev) => ({
+        ...prev,
+        [fieldId]: formatTextCase(value, textCase),
+      }))
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,27 +125,42 @@ export default function PublicFormPage() {
       if (field.options?.required) {
         const val = formData[fieldId]
         if (field.type === "checkbox" && !val) {
-          alert(`Field "${field.name}" is required.`)
+          await appAlert(`Field "${field.name}" is required.`, { title: "Required Field", variant: "warning" })
           return
         }
         if (field.type !== "checkbox" && (!val || val.toString().trim() === "")) {
-          alert(`Field "${field.name}" is required.`)
+          await appAlert(`Field "${field.name}" is required.`, { title: "Required Field", variant: "warning" })
           return
         }
       }
     }
 
+    // Enforce text_case formatting on all fields before submission
+    const formattedData: Record<string, any> = { ...formData }
+    for (const field of form.fields as any[]) {
+      const fieldId = field.id || field._id
+      const textCase = field.options?.text_case
+      if (textCase && textCase !== "none" && typeof formattedData[fieldId] === "string") {
+        formattedData[fieldId] = formatTextCase(formattedData[fieldId], textCase)
+      }
+    }
+
     setSubmitting(true)
     try {
+      const token = localStorage.getItem("token")
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      }
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`
+      }
       const res = await fetch(`${import.meta.env.VITE_API_URL}/records/public`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers,
         body: JSON.stringify({
           form_id: id,
           workspace_id: "public", // overridden by backend
-          data: formData,
+          data: formattedData,
         }),
       })
 
@@ -138,7 +192,7 @@ export default function PublicFormPage() {
       setSubmitted(true)
       setFiles({})
     } catch (err: any) {
-      alert(err.message || "Submission failed. Please try again.")
+      await appAlert(err.message || "Submission failed. Please try again.", { title: "Submission Error", variant: "error" })
     } finally {
       setSubmitting(false)
     }
@@ -192,8 +246,17 @@ export default function PublicFormPage() {
       <Card className="w-full max-w-2xl shadow-md border-slate-200 bg-white">
         <CardHeader className="border-b border-slate-100 pb-6">
           <div className="flex items-center space-x-2 text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <Globe className="w-4 h-4 text-emerald-500" />
-            <span>Public Submission Form</span>
+            {form?.settings?.is_public === false ? (
+              <>
+                <Lock className="w-4 h-4 text-blue-500" />
+                <span>Private Team Form</span>
+              </>
+            ) : (
+              <>
+                <Globe className="w-4 h-4 text-emerald-500" />
+                <span>Public Submission Form</span>
+              </>
+            )}
           </div>
           <CardTitle className="text-2xl font-bold text-slate-900">{form?.name}</CardTitle>
           {form?.description && (
@@ -219,7 +282,17 @@ export default function PublicFormPage() {
                       rows={4}
                       placeholder={field.options?.placeholder || ""}
                       value={formData[fieldId] || ""}
-                      onChange={(e) => handleInputChange(fieldId, e.target.value)}
+                      onChange={(e) => handleInputChange(fieldId, e.target.value, field.options?.text_case)}
+                      onBlur={(e) => handleInputBlur(fieldId, e.target.value, field.options?.text_case)}
+                      style={
+                        field.options?.text_case === "uppercase"
+                          ? { textTransform: "uppercase" }
+                          : field.options?.text_case === "lowercase"
+                          ? { textTransform: "lowercase" }
+                          : field.options?.text_case === "capitalize"
+                          ? { textTransform: "capitalize" }
+                          : undefined
+                      }
                       className="flex w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all resize-none"
                     />
                   ) : field.type === "dropdown" ? (
@@ -261,13 +334,13 @@ export default function PublicFormPage() {
                               const selectedFiles = Array.from(fileList)
                               const maxFiles = field.options?.max_files || 1
                               if (selectedFiles.length > maxFiles) {
-                                alert(`You can only upload a maximum of ${maxFiles} image(s) for this field.`)
+                                void appAlert(`You can only upload a maximum of ${maxFiles} image(s) for this field.`, { title: "Upload Limit", variant: "warning" })
                                 return
                               }
                               const maxSize = field.options?.max_size || 5
                               for (const f of selectedFiles) {
                                 if (f.size > maxSize * 1024 * 1024) {
-                                  alert(`Image "${f.name}" exceeds the size limit of ${maxSize} MB.`)
+                                  void appAlert(`Image "${f.name}" exceeds the size limit of ${maxSize} MB.`, { title: "File Too Large", variant: "warning" })
                                   return
                                 }
                               }
@@ -320,13 +393,13 @@ export default function PublicFormPage() {
                               const selectedFiles = Array.from(fileList)
                               const maxFiles = field.options?.max_files || 1
                               if (selectedFiles.length > maxFiles) {
-                                alert(`You can only upload a maximum of ${maxFiles} document(s) for this field.`)
+                                void appAlert(`You can only upload a maximum of ${maxFiles} document(s) for this field.`, { title: "Upload Limit", variant: "warning" })
                                 return
                               }
                               const maxSize = field.options?.max_size || 5
                               for (const f of selectedFiles) {
                                 if (f.size > maxSize * 1024 * 1024) {
-                                  alert(`Document "${f.name}" exceeds the size limit of ${maxSize} MB.`)
+                                  void appAlert(`Document "${f.name}" exceeds the size limit of ${maxSize} MB.`, { title: "File Too Large", variant: "warning" })
                                   return
                                 }
                               }
@@ -369,7 +442,17 @@ export default function PublicFormPage() {
                       type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
                       placeholder={field.options?.placeholder || ""}
                       value={formData[fieldId] || ""}
-                      onChange={(e) => handleInputChange(fieldId, e.target.value)}
+                      onChange={(e) => handleInputChange(fieldId, e.target.value, field.options?.text_case)}
+                      onBlur={(e) => handleInputBlur(fieldId, e.target.value, field.options?.text_case)}
+                      style={
+                        field.options?.text_case === "uppercase"
+                          ? { textTransform: "uppercase" }
+                          : field.options?.text_case === "lowercase"
+                          ? { textTransform: "lowercase" }
+                          : field.options?.text_case === "capitalize"
+                          ? { textTransform: "capitalize" }
+                          : undefined
+                      }
                       className="border-slate-200"
                     />
                   )}
