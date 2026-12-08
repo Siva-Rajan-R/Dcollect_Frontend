@@ -977,21 +977,14 @@ export default function InvoiceBuilderPage() {
                 </div>
               </div>
 
-              {/* Dedicated UPI ID Card with Dynamic QR Code Indicator */}
+              {/* UPI payment details */}
               <div className="p-3 bg-gradient-to-br from-blue-50/80 to-indigo-50/40 border border-blue-200/80 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <QrCode className="w-3.5 h-3.5 text-blue-600" />
-                    UPI ID / VPA (Instant Payment QR)
-                  </label>
-                  {paymentDetails.upi_id && (
-                    <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      Dynamic QR Active
-                    </span>
-                  )}
-                </div>
+                <label htmlFor="invoice-upi-id" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-blue-600" />
+                  UPI ID / VPA
+                </label>
                 <Input 
+                  id="invoice-upi-id"
                   value={paymentDetails.upi_id}
                   onChange={(e) => setPaymentDetails({ ...paymentDetails, upi_id: e.target.value })}
                   placeholder="e.g. merchant@okhdfcbank or yourbusiness@upi"
@@ -1039,7 +1032,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 1: CREATIVE BRAND - COMPLETE SPLIT SIDEBAR LAYOUT */}
           {/* ======================================================== */}
           {templateId === "creative" && (
-            <div className="bg-white rounded-2xl shadow-xl min-h-[750px] overflow-hidden grid grid-cols-1 md:grid-cols-12 border border-slate-200/80">
+            <div className="light-preview bg-white text-slate-900 rounded-2xl shadow-xl min-h-[750px] overflow-hidden grid grid-cols-1 md:grid-cols-12 border border-slate-200/80">
               {/* Left Column Sidebar (38%) */}
               <div 
                 className="md:col-span-4 p-6 text-white flex flex-col justify-between space-y-6"
@@ -1174,7 +1167,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 2: VIBRANT DUOTONE (MODERN STUDIO) */}
           {/* ======================================================== */}
           {templateId === "bold_duotone" && (
-            <div className="bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 overflow-hidden border border-slate-200 space-y-6">
+            <div className="light-preview bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 overflow-hidden border border-slate-200 space-y-6">
               {/* Vibrant Diagonal / Duotone Header */}
               <div className="p-8 text-white relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${accentColor} 0%, #0f172a 100%)` }}>
                 <div className="flex justify-between items-start relative z-10">
@@ -1255,7 +1248,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 3: BENTO GRID (TECH STARTUP) */}
           {/* ======================================================== */}
           {templateId === "metro_grid" && (
-            <div className="bg-slate-50/80 rounded-2xl shadow-xl min-h-[750px] text-slate-900 p-6 sm:p-8 space-y-4 border border-slate-200">
+            <div className="light-preview bg-slate-50/80 rounded-2xl shadow-xl min-h-[750px] text-slate-900 p-6 sm:p-8 space-y-4 border border-slate-200">
               {/* 4 Bento Tiles Header */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* Tile 1: Issuer */}
@@ -1338,7 +1331,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 4: COMPACT BILLER (TRADE & COMMERCIAL DENSE) */}
           {/* ======================================================== */}
           {templateId === "clean_compact" && (
-            <div className="bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 p-6 sm:p-8 space-y-4 border border-slate-300 text-xs">
+            <div className="light-preview bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 p-6 sm:p-8 space-y-4 border border-slate-300 text-xs">
               {/* Header */}
               <div className="flex justify-between items-start pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-3">
@@ -1416,7 +1409,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 5: CLASSIC BANKER (FORMAL LEGAL / ROMAN) */}
           {/* ======================================================== */}
           {templateId === "classic_banker" && (
-            <div className="bg-[#fffefc] rounded-2xl shadow-xl min-h-[750px] text-stone-900 p-8 sm:p-10 space-y-6 border border-stone-300 font-serif text-xs">
+            <div className="light-preview bg-[#fffefc] rounded-2xl shadow-xl min-h-[750px] text-stone-900 p-8 sm:p-10 space-y-6 border border-stone-300 font-serif text-xs">
               {/* Double Hairline Top Frame */}
               <div className="border-t-4 border-b-2 border-stone-900 py-4 text-center space-y-1">
                 <div className="text-[10px] tracking-[0.25em] uppercase text-stone-500 font-bold">COMMERCIAL STATEMENT & REMITTANCE ADVICE</div>
@@ -1493,7 +1486,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 6: PURE MINIMALIST (SWISS HERO TYPOGRAPHY) */}
           {/* ======================================================== */}
           {templateId === "minimal" && (
-            <div className="bg-white rounded-2xl shadow-xl p-8 sm:p-10 border border-slate-200/90 min-h-[750px] text-slate-900 space-y-8">
+            <div className="light-preview bg-white rounded-2xl shadow-xl p-8 sm:p-10 border border-slate-200/90 min-h-[750px] text-slate-900 space-y-8">
               {/* Massive Hero Total Header */}
               <div className="pb-8 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
@@ -1576,7 +1569,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 7: CLASSIC CORPORATE (FULL BANNER & 2 DOSSIER BOXES) */}
           {/* ======================================================== */}
           {templateId === "corporate" && (
-            <div className="bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 overflow-hidden border border-slate-300">
+            <div className="light-preview bg-white rounded-2xl shadow-xl min-h-[750px] text-slate-900 overflow-hidden border border-slate-300">
               {/* Solid Corporate Banner */}
               <div className="p-6 text-white flex justify-between items-center" style={{ backgroundColor: accentColor }}>
                 <div>
@@ -1665,7 +1658,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 8: DEVELOPER / SAAS (DARK TERMINAL LAYOUT) */}
           {/* ======================================================== */}
           {templateId === "tech_cyber" && (
-            <div className="bg-slate-950 text-slate-100 rounded-2xl shadow-2xl p-6 sm:p-8 min-h-[750px] font-mono text-xs border border-slate-800 space-y-6">
+            <div className="light-preview bg-slate-950 text-slate-100 rounded-2xl shadow-2xl p-6 sm:p-8 min-h-[750px] font-mono text-xs border border-slate-800 space-y-6">
               {/* Terminal Title Bar */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-800 text-slate-400">
                 <div className="flex items-center gap-2">
@@ -1761,7 +1754,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 9: THERMAL RECEIPT / POS */}
           {/* ======================================================== */}
           {templateId === "pos_receipt" && (
-            <div className="bg-white rounded-2xl shadow-xl border-2 border-dashed border-slate-400 p-6 sm:p-8 min-h-[750px] text-slate-900 font-mono text-xs max-w-lg mx-auto space-y-4">
+            <div className="light-preview bg-white rounded-2xl shadow-xl border-2 border-dashed border-slate-400 p-6 sm:p-8 min-h-[750px] text-slate-900 font-mono text-xs max-w-lg mx-auto space-y-4">
               <div className="text-center pb-4 border-b-2 border-dashed border-slate-300 space-y-1">
                 {companyDetails.logo_url && (
                   <div className="flex justify-center mb-2">
@@ -1829,7 +1822,7 @@ export default function InvoiceBuilderPage() {
           {/* STYLE 10: LUXURY STUDIO / SERIF (ELEGANT) */}
           {/* ======================================================== */}
           {templateId === "elegant" && (
-            <div className="bg-[#fafaf9] rounded-2xl shadow-xl border border-stone-200 p-8 sm:p-10 min-h-[750px] text-stone-900 font-serif space-y-8">
+            <div className="light-preview bg-[#fafaf9] rounded-2xl shadow-xl border border-stone-200 p-8 sm:p-10 min-h-[750px] text-stone-900 font-serif space-y-8">
               {/* Centered Serif Atelier Header */}
               <div className="text-center pb-6 border-b-4 border-double space-y-2" style={{ borderColor: accentColor }}>
                 {companyDetails.logo_url && (
@@ -1898,7 +1891,7 @@ export default function InvoiceBuilderPage() {
           {/* ======================================================== */}
           {templateId === "executive" && (
             <div 
-              className="bg-white rounded-2xl shadow-xl border border-slate-200 min-h-[750px] text-slate-900 overflow-hidden p-8 sm:p-10 space-y-6"
+              className="light-preview bg-white rounded-2xl shadow-xl border border-slate-200 min-h-[750px] text-slate-900 overflow-hidden p-8 sm:p-10 space-y-6"
             >
               <div className="flex justify-between items-start pb-6 border-b-2 border-slate-200">
                 <div>
@@ -1978,7 +1971,7 @@ export default function InvoiceBuilderPage() {
           {/* ======================================================== */}
           {templateId === "modern" && (
             <div 
-              className="bg-white p-8 sm:p-10 rounded-2xl border border-slate-200 shadow-xl min-h-[750px] text-slate-900 space-y-6"
+              className="light-preview bg-white p-8 sm:p-10 rounded-2xl border border-slate-200 shadow-xl min-h-[750px] text-slate-900 space-y-6"
               style={{ borderTop: `6px solid ${accentColor}` }}
             >
               {/* Header */}

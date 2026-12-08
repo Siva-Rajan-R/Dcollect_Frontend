@@ -86,7 +86,7 @@ export default function DAuthCallbackPage() {
   }, [searchParams, navigate])
 
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center bg-slate-50 p-4">
+    <div className="theme-surface flex min-h-screen w-full items-center justify-center bg-slate-50 p-4">
       <Card className="w-full max-w-md shadow-sm border-slate-200">
         <CardHeader className="text-center space-y-2">
           {status === "loading" && (

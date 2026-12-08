@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useParams, useNavigate, useSearchParams } from "react-router-dom"
 import { CheckCircle2, XCircle, Clock, Loader2 } from "lucide-react"
+import { BrandLogo } from "@/components/BrandLogo"
 
 const API = import.meta.env.VITE_API_URL
 
@@ -36,14 +37,13 @@ export default function AcceptInvitePage() {
   const goRegister = () => navigate(`/login?register=true&email=${encodeURIComponent(email)}`)
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-4">
+    <div className="theme-surface min-h-screen bg-linear-to-br from-slate-50 to-blue-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
         
         {/* Header */}
         <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6 text-center">
-          <div className="inline-flex items-center justify-center gap-2 bg-white/95 px-3.5 py-2 rounded-xl shadow-xs mb-2.5">
-            <img src="/dcollect-icon.png" alt="DCollect icon" className="w-7 h-7 object-contain" />
-            <img src="/dcollect-wordmark.png" alt="DCollect" className="h-5 object-contain" />
+          <div className="inline-flex items-center justify-center bg-card px-3.5 py-2 rounded-xl shadow-xs mb-2.5">
+            <BrandLogo />
           </div>
           <p className="text-blue-100 text-sm">Workspace Invitation</p>
         </div>

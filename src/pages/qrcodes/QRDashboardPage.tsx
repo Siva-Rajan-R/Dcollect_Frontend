@@ -210,10 +210,10 @@ export default function QRDashboardPage() {
                         <td className="py-3 px-2 text-right font-semibold text-slate-900">{qr.scans_count}</td>
                         <td className="py-3 px-2 text-right">
                           <Link 
-                            to={`/qrcodes/${qr.id}`}
+                            to={`/qrcodes/${qr.id}?tab=analytics`}
                             className="inline-flex items-center text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50/50 hover:bg-blue-50 px-2.5 py-1.5 rounded transition-all"
                           >
-                            Analytics & Style <ArrowUpRight className="w-3 h-3 ml-1" />
+                            View Analytics <ArrowUpRight className="w-3 h-3 ml-1" />
                           </Link>
                         </td>
                       </tr>

@@ -1,6 +1,8 @@
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useState, useRef, type KeyboardEvent, type PointerEvent } from "react"
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom"
 import { appAlert, appConfirm, appPrompt } from "@/components/ui/popup"
+import { BrandLogo } from "@/components/BrandLogo"
+import { ThemeToggle } from "@/components/ThemeProvider"
 import { 
   Settings, 
   Users, 
@@ -9,6 +11,9 @@ import {
   ChevronDown,
   Plus,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
   Folder,
   QrCode,
   Contact,
@@ -21,8 +26,6 @@ import {
   ExternalLink,
   Radio,
   Check,
-  Sun,
-  Moon,
   Receipt,
   Mail
 } from "lucide-react"
@@ -46,6 +49,20 @@ interface WorkspaceItem {
   name: string
   owner_id: string
 }
+
+interface SignedInUser {
+  id?: string
+  _id?: string
+  email: string
+}
+
+const sidebarId = "dashboard-sidebar"
+const minSidebarWidth = 216
+const maxSidebarWidth = 360
+const sidebarWidthKey = "dcollect.sidebarWidth"
+const sidebarCollapsedKey = "dcollect.sidebarCollapsed"
+
+const clampSidebarWidth = (width: number) => Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.round(width)))
 
 export default function DashboardLayout() {
   const location = useLocation()
@@ -79,35 +96,91 @@ export default function DashboardLayout() {
 
   const [workspaceName, setWorkspaceName] = useState("Loading...")
   const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([])
-  const [currentUser, setCurrentUser] = useState<any>(null)
+  const [currentUser, setCurrentUser] = useState<SignedInUser | null>(null)
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [headerActions, setHeaderActions] = useState<React.ReactNode | null>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const savedWidth = Number(localStorage.getItem(sidebarWidthKey) || 256)
+    return Number.isFinite(savedWidth) ? clampSidebarWidth(savedWidth) : 256
+  })
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(sidebarCollapsedKey) === "true")
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const resizeDrag = useRef<{ pointerId: number; startX: number; startWidth: number; width: number } | null>(null)
+  const mobileToggleRef = useRef<HTMLButtonElement>(null)
+  const mobileCloseRef = useRef<HTMLButtonElement>(null)
+  const restoreMobileFocus = useRef(false)
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) {
+      if (restoreMobileFocus.current) {
+        restoreMobileFocus.current = false
+        mobileToggleRef.current?.focus()
+      }
+      return
+    }
+    mobileCloseRef.current?.focus()
+    const desktop = window.matchMedia("(min-width: 48rem)")
+    const handleBreakpoint = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileSidebarOpen(false)
+    }
+    desktop.addEventListener("change", handleBreakpoint)
+    return () => desktop.removeEventListener("change", handleBreakpoint)
+  }, [mobileSidebarOpen])
+
+  function closeMobileSidebar() {
+    if (!mobileSidebarOpen) return
+    restoreMobileFocus.current = true
+    setMobileSidebarOpen(false)
+  }
+
+  function toggleSidebar() {
+    const collapsed = !sidebarCollapsed
+    setSidebarCollapsed(collapsed)
+    setIsDropdownOpen(false)
+    localStorage.setItem(sidebarCollapsedKey, String(collapsed))
+  }
+
+  function startSidebarResize(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || resizeDrag.current) return
+    event.currentTarget.focus()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resizeDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: sidebarWidth, width: sidebarWidth }
+  }
+
+  function resizeSidebar(event: PointerEvent<HTMLDivElement>) {
+    const drag = resizeDrag.current
+    if (drag?.pointerId !== event.pointerId) return
+    drag.width = clampSidebarWidth(drag.startWidth + event.clientX - drag.startX)
+    setSidebarWidth(drag.width)
+  }
+
+  function finishSidebarResize(event: PointerEvent<HTMLDivElement>) {
+    const drag = resizeDrag.current
+    if (drag?.pointerId !== event.pointerId) return
+    resizeDrag.current = null
+    localStorage.setItem(sidebarWidthKey, String(drag.width))
+  }
+
+  function resizeSidebarWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    const targetWidths: Record<string, number> = {
+      ArrowLeft: sidebarWidth - 16,
+      ArrowRight: sidebarWidth + 16,
+      Home: minSidebarWidth,
+      End: maxSidebarWidth,
+    }
+    const targetWidth = targetWidths[event.key]
+    if (typeof targetWidth !== "number") return
+    event.preventDefault()
+    const width = clampSidebarWidth(targetWidth)
+    setSidebarWidth(width)
+    localStorage.setItem(sidebarWidthKey, String(width))
+  }
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [isNotifOpen, setIsNotifOpen] = useState(false)
   const [activeToast, setActiveToast] = useState<NotificationItem | null>(null)
-  const [wsConnected, setWsConnected] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
-
-  // ── Dark Mode State ────────────────────────────────────────────────────────
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem("theme")
-    if (saved) return saved === "dark"
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-  })
-
-  useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add("dark")
-      localStorage.setItem("theme", "dark")
-    } else {
-      document.documentElement.classList.remove("dark")
-      localStorage.setItem("theme", "light")
-    }
-  }, [isDarkMode])
-
-  const toggleTheme = () => setIsDarkMode(prev => !prev)
 
   const navItems = [
     { name: "Forms", path: "/forms", icon: FileText },
@@ -162,7 +235,6 @@ export default function DashboardLayout() {
 
         socket.onopen = () => {
           if (isDisposed) return
-          setWsConnected(true)
           if (pingInterval) clearInterval(pingInterval)
           pingInterval = setInterval(() => {
             if (socket && socket.readyState === WebSocket.OPEN) {
@@ -191,21 +263,14 @@ export default function DashboardLayout() {
           }
         }
 
-        socket.onerror = () => {
-          if (isDisposed) return
-          setWsConnected(false)
-        }
-
         socket.onclose = () => {
           if (isDisposed) return
-          setWsConnected(false)
           if (pingInterval) clearInterval(pingInterval)
           // Attempt auto-reconnect after 3 seconds
           reconnectTimeout = setTimeout(connectWebSocket, 3000)
         }
       } catch (err) {
         console.error("WS connection error:", err)
-        setWsConnected(false)
         if (!isDisposed) {
           reconnectTimeout = setTimeout(connectWebSocket, 5000)
         }
@@ -258,28 +323,43 @@ export default function DashboardLayout() {
 
   const unreadCount = notifications.filter(n => !n.read).length
 
-  const fetchWorkspacesList = async () => {
+  useEffect(() => {
     const token = localStorage.getItem("token")
     if (!token) { navigate("/login"); return }
-    try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/`, { headers: { "Authorization": `Bearer ${token}` } })
-      if (!response.ok) throw new Error("Failed to fetch workspace")
-      const data = await response.json()
-      setWorkspaces(data || [])
-      let activeWsId = ""
-      if (data && data.length > 0) {
-        const savedId = localStorage.getItem("workspaceId")
-        const activeWs = data.find((ws: any) => (ws.id || ws._id) === savedId) || data[0]
-        setWorkspaceName(activeWs.name)
-        activeWsId = activeWs.id || activeWs._id
-        localStorage.setItem("workspaceId", activeWsId)
-      }
-      const userRes = await fetch(`${import.meta.env.VITE_API_URL}/auth/me`, { method: "POST", headers: { Authorization: `Bearer ${token}` } })
-      if (userRes.ok) setCurrentUser(await userRes.json())
-    } catch (err) { console.error(err) }
-  }
+    const controller = new AbortController()
+    const options = { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
 
-  useEffect(() => { fetchWorkspacesList() }, [navigate])
+    async function loadWorkspaces() {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/`, options)
+        if (!response.ok) throw new Error("Failed to fetch workspace")
+        const data: WorkspaceItem[] = (await response.json()) || []
+        setWorkspaces(data)
+        const savedId = localStorage.getItem("workspaceId")
+        const activeWs = data.find(ws => (ws.id || ws._id) === savedId) || data[0]
+        if (activeWs) {
+          setWorkspaceName(activeWs.name)
+          const activeId = activeWs.id || activeWs._id
+          if (activeId) localStorage.setItem("workspaceId", activeId)
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) console.error(err)
+      }
+    }
+
+    async function loadSignedInUser() {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/me`, { ...options, method: "POST" })
+        if (response.ok) setCurrentUser(await response.json())
+      } catch (err) {
+        if (!controller.signal.aborted) console.error(err)
+      }
+    }
+
+    void loadWorkspaces()
+    void loadSignedInUser()
+    return () => controller.abort()
+  }, [navigate])
 
   const handleSelectWorkspace = (ws: any) => {
     localStorage.setItem("workspaceId", ws.id || ws._id)
@@ -337,7 +417,13 @@ export default function DashboardLayout() {
     } catch (err) { console.error(err); await appAlert("Failed to create workspace.", { title: "Error", variant: "error" }) }
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const confirmed = await appConfirm("You’ll need to sign in again to access your workspace.", {
+      title: "Log out?",
+      confirmText: "Log out",
+    })
+    if (!confirmed) return
+
     localStorage.removeItem("token")
     localStorage.removeItem("workspaceId")
     window.location.reload()
@@ -442,23 +528,26 @@ export default function DashboardLayout() {
   }
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 dark:bg-black text-slate-900 dark:text-zinc-100 font-sans overflow-hidden transition-colors duration-200">
+    <div className="theme-surface flex h-screen w-full bg-slate-50 dark:bg-black text-slate-900 dark:text-zinc-100 font-sans overflow-hidden transition-colors duration-200">
 
       {/* Sidebar */}
-      <aside className="w-64 flex flex-col border-r border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 h-full shrink-0 overflow-hidden transition-colors duration-200">
+      {mobileSidebarOpen && (
+        <button type="button" aria-label="Close navigation overlay" tabIndex={-1} onClick={closeMobileSidebar} className="fixed inset-0 z-40 bg-black/50 md:hidden" />
+      )}
+      <aside
+        id={sidebarId}
+        aria-label="Workspace sidebar"
+        style={{ width: `min(${sidebarWidth}px, calc(100vw - 3rem))` }}
+        onKeyDown={event => { if (event.key === "Escape") closeMobileSidebar() }}
+        className={`fixed inset-y-0 left-0 z-50 h-full shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950 md:relative md:z-auto ${mobileSidebarOpen ? "flex" : "hidden"} ${sidebarCollapsed ? "md:hidden" : "md:flex"}`}
+      >
 
         {/* Brand */}
-        <div className="h-14 flex items-center gap-2 px-4 border-b border-slate-200 dark:border-zinc-800/80 shrink-0">
-          <img
-            src="/dcollect-icon.png"
-            alt="DCollect icon"
-            className="w-7 h-7 object-contain shrink-0"
-          />
-          <img
-            src="/dcollect-wordmark.png"
-            alt="DCollect"
-            className="h-5 object-contain dark:bg-white/95 dark:px-1.5 dark:py-0.5 dark:rounded-md"
-          />
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 dark:border-zinc-800/80">
+          <BrandLogo />
+          <button ref={mobileCloseRef} type="button" onClick={closeMobileSidebar} aria-label="Close sidebar" className="cursor-pointer rounded-md p-2 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:hidden">
+            <X aria-hidden="true" className="size-4" />
+          </button>
         </div>
 
         {/* Workspace Selector */}
@@ -531,7 +620,9 @@ export default function DashboardLayout() {
 
         {/* Navigation */}
         <div className="flex-1 overflow-y-auto p-3 min-h-0">
-          <nav className="space-y-4">
+          <nav className="space-y-4" onClick={event => {
+            if (event.target instanceof Element && event.target.closest("a")) closeMobileSidebar()
+          }}>
 
             {/* Sales & Engagement */}
             <div className="space-y-0.5">
@@ -568,37 +659,63 @@ export default function DashboardLayout() {
 
         {/* Logout */}
         <div className="p-3 border-t border-slate-100 dark:border-zinc-800/80 shrink-0 bg-white dark:bg-zinc-950 transition-colors duration-200">
-          <button onClick={handleLogout} className="w-full flex items-center px-3 py-2 rounded-md text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 transition-colors">
+          {currentUser?.email && (
+            <div className="min-w-0 px-3 pb-1.5">
+              <p className="text-xs text-muted-foreground">Signed in as</p>
+              <p className="truncate text-xs font-medium text-foreground" title={currentUser.email}>{currentUser.email}</p>
+            </div>
+          )}
+          <button type="button" onClick={handleLogout} className="w-full flex cursor-pointer items-center px-3 py-2 rounded-md text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-zinc-900 transition-colors">
             <LogOut className="mr-3 h-4 w-4 text-red-500 dark:text-red-400" />
             <span>Logout</span>
           </button>
         </div>
+        <div
+          role="separator"
+          aria-label="Resize sidebar"
+          aria-orientation="vertical"
+          aria-controls={sidebarId}
+          aria-valuemin={minSidebarWidth}
+          aria-valuemax={maxSidebarWidth}
+          aria-valuenow={sidebarWidth}
+          aria-valuetext={`${sidebarWidth} pixels`}
+          tabIndex={0}
+          title="Drag to resize sidebar"
+          onPointerDown={startSidebarResize}
+          onPointerMove={resizeSidebar}
+          onLostPointerCapture={finishSidebarResize}
+          onKeyDown={resizeSidebarWithKeyboard}
+          className="group absolute inset-y-0 right-0 z-10 hidden w-2 touch-none cursor-col-resize select-none justify-center focus-visible:outline-none md:flex"
+        >
+          <span className="h-full w-0.5 bg-transparent group-hover:bg-blue-400 group-focus-visible:bg-blue-500 group-active:bg-blue-600" />
+        </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50 dark:bg-black transition-colors duration-200">
+      <main inert={mobileSidebarOpen} className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50 dark:bg-black transition-colors duration-200">
 
         {/* Topbar */}
-        <header className="h-14 flex items-center justify-between px-6 border-b border-slate-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shrink-0 transition-colors duration-200">
-          <div className="flex flex-col justify-center min-w-0">
-            <h1 className="text-sm font-bold text-slate-900 dark:text-zinc-100 leading-tight truncate">{header.title}</h1>
-            <p className="text-[10px] text-slate-400 dark:text-zinc-400 font-medium truncate max-w-lg md:max-w-xl lg:max-w-2xl">{header.subtitle}</p>
-          </div>
-          <div className="flex items-center space-x-3 shrink-0">
-            {headerActions && (
-              <div className="flex items-center space-x-2 mr-2 border-r border-slate-200 dark:border-zinc-800 pr-4">
-                {headerActions}
-              </div>
-            )}
-
-            {/* Dark/Light Mode Theme Switcher */}
-            <button
-              onClick={toggleTheme}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-slate-300 dark:hover:text-yellow-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            >
-              {isDarkMode ? <Sun className="h-5 w-5 text-yellow-400" /> : <Moon className="h-5 w-5 text-slate-600 dark:text-slate-300" />}
+        <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-3 py-2 transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950 md:flex-nowrap md:px-6">
+          <div className="order-1 flex min-w-0 flex-1 items-center gap-2">
+            <button ref={mobileToggleRef} type="button" onClick={() => setMobileSidebarOpen(true)} aria-label="Open sidebar" aria-expanded={mobileSidebarOpen} aria-controls={sidebarId} className="shrink-0 cursor-pointer rounded-md p-2 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:hidden">
+              <Menu aria-hidden="true" className="size-5" />
             </button>
+            <button type="button" onClick={toggleSidebar} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} aria-controls={sidebarId} className="hidden shrink-0 cursor-pointer rounded-md p-2 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:inline-flex">
+              {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" className="size-5" /> : <PanelLeftClose aria-hidden="true" className="size-5" />}
+            </button>
+            <div className="flex min-w-0 flex-col justify-center">
+              <h1 className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-zinc-100">{header.title}</h1>
+              <p className="max-w-lg truncate text-[10px] font-medium text-slate-400 dark:text-zinc-400 md:max-w-xl lg:max-w-2xl">{header.subtitle}</p>
+            </div>
+          </div>
+          {headerActions && (
+            <div className="order-3 flex min-w-0 basis-full items-center gap-2 overflow-x-auto md:order-2 md:basis-auto md:border-r md:border-border md:pr-4">
+              {headerActions}
+            </div>
+          )}
+          <div className="order-2 flex shrink-0 items-center space-x-3 md:order-3">
+
+            <ThemeToggle />
             {/* Real-time Notification Center */}
             <div className="relative" ref={notifRef}>
               <button
@@ -611,9 +728,6 @@ export default function DashboardLayout() {
                   <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-extrabold flex items-center justify-center animate-pulse shadow-sm">
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
-                )}
-                {wsConnected && unreadCount === 0 && (
-                  <span className="absolute bottom-1 right-1 w-2 h-2 bg-emerald-500 rounded-full border border-white" title="Live real-time WebSocket connected" />
                 )}
               </button>
 
@@ -655,8 +769,8 @@ export default function DashboardLayout() {
                         const isTask = n.type === "task_update" || n.type === "task_assigned"
                         const isRole = n.type === "role_change" || n.type === "permission_change"
 
-                        let badgeLabel = "General"
-                        let badgeStyle = "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
+                        let badgeLabel = ""
+                        let badgeStyle = ""
                         if (isMention) { badgeLabel = "@Mention"; badgeStyle = "bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800" }
                         else if (isComment) { badgeLabel = "Comment"; badgeStyle = "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800" }
                         else if (isTask) { badgeLabel = n.type === "task_assigned" ? "Assigned" : "Task"; badgeStyle = "bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800" }
@@ -681,9 +795,11 @@ export default function DashboardLayout() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-1">
                                 <div className="flex items-center space-x-1.5 min-w-0">
-                                  <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${badgeStyle}`}>
-                                    {badgeLabel}
-                                  </span>
+                                  {badgeLabel && (
+                                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${badgeStyle}`}>
+                                      {badgeLabel}
+                                    </span>
+                                  )}
                                   <p className={`text-xs font-bold truncate ${!n.read ? "text-slate-900 dark:text-zinc-100" : "text-slate-700 dark:text-zinc-300"}`}>
                                     {n.title}
                                   </p>
@@ -705,13 +821,6 @@ export default function DashboardLayout() {
               )}
             </div>
 
-            <div className="h-8 w-8 rounded-full bg-slate-200 border border-slate-300 overflow-hidden cursor-pointer">
-              {currentUser?.avatar ? (
-                <img src={currentUser.avatar} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${currentUser?.name || "user"}`} alt="Avatar" />
-              )}
-            </div>
           </div>
         </header>
 

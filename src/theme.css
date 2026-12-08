@@ -1,0 +1,72 @@
+@layer utilities {
+  /* Match existing console utilities while individual dark variants take precedence. */
+  :where(.dark) :where(.theme-surface, .theme-surface *):where(:not(.light-preview, .light-preview *)) {
+    &:where(:not([class*="dark:bg-"])) {
+      &:is(.bg-white, .bg-white\/90, .bg-white\/95) { background-color: var(--color-zinc-950); }
+      &:is(.bg-slate-50, .bg-slate-50\/30, .bg-slate-50\/40, .bg-slate-50\/50, .bg-slate-50\/60, .bg-slate-50\/70, .bg-slate-50\/80) { background-color: var(--color-zinc-900); }
+      &:is(.bg-slate-100, .bg-slate-100\/50, .bg-slate-100\/70, .bg-slate-100\/80, .bg-slate-100\/90, .bg-slate-200) { background-color: var(--color-zinc-800); }
+      &:is(.bg-blue-50, .bg-blue-50\/30, .bg-blue-50\/40, .bg-blue-50\/50, .bg-blue-100) { background-color: var(--color-blue-950); }
+      &:is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100) { background-color: var(--color-red-950); }
+      &:is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { background-color: var(--color-emerald-950); }
+      &:is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100) { background-color: var(--color-amber-950); }
+      &:is(.bg-indigo-50, .bg-indigo-100, .bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100) { background-color: var(--color-indigo-950); }
+      &:is(.bg-cyan-50, .bg-cyan-100, .bg-teal-50, .bg-teal-100) { background-color: var(--color-cyan-950); }
+    }
+
+    &:where(:not([class*="dark:text-"])) {
+      &:is(.text-black, .text-slate-950, .text-slate-900, .text-slate-800) { color: var(--color-zinc-100); }
+      &.text-slate-700 { color: var(--color-zinc-300); }
+      &:is(.text-slate-600, .text-slate-500, .text-slate-400) { color: var(--color-zinc-400); }
+      &:is(.text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600, .text-blue-500) { color: var(--color-blue-300); }
+      &:is(.text-red-900, .text-red-800, .text-red-700, .text-red-600, .text-red-500, .text-rose-700, .text-rose-600) { color: var(--color-red-300); }
+      &:is(.text-emerald-900, .text-emerald-800, .text-emerald-700, .text-emerald-600, .text-emerald-500, .text-green-700, .text-green-600) { color: var(--color-emerald-300); }
+      &:is(.text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600, .text-amber-500, .text-yellow-700, .text-yellow-600, .text-orange-700, .text-orange-600) { color: var(--color-amber-300); }
+      &:is(.text-indigo-900, .text-indigo-800, .text-indigo-700, .text-indigo-600, .text-indigo-500, .text-purple-800, .text-purple-700, .text-purple-600, .text-purple-500, .text-violet-700, .text-violet-600) { color: var(--color-indigo-300); }
+      &:is(.text-cyan-800, .text-cyan-700, .text-cyan-600, .text-teal-800, .text-teal-700, .text-teal-600) { color: var(--color-cyan-300); }
+    }
+
+    &:where(:not([class*="dark:border-"])) {
+      &:is(.border-slate-50, .border-slate-100, .border-slate-200, .border-slate-200\/60, .border-slate-200\/70, .border-slate-200\/80, .border-slate-200\/90, .border-slate-300) { border-color: var(--color-zinc-800); }
+      &:is(input, textarea, select):is(.border-slate-100, .border-slate-200, .border-slate-300) { border-color: hsl(var(--input)); }
+      &:is(.border-blue-100, .border-blue-200, .border-blue-200\/80, .border-blue-300) { border-color: var(--color-blue-900); }
+      &:is(.border-red-100, .border-red-200, .border-rose-100, .border-rose-200) { border-color: var(--color-red-900); }
+      &:is(.border-emerald-100, .border-emerald-200, .border-green-100, .border-green-200) { border-color: var(--color-emerald-900); }
+      &:is(.border-amber-100, .border-amber-200, .border-orange-100, .border-orange-200) { border-color: var(--color-amber-900); }
+      &:is(.border-indigo-100, .border-indigo-200, .border-purple-100, .border-purple-200) { border-color: var(--color-indigo-900); }
+    }
+
+    &:is(.divide-slate-50, .divide-slate-100, .divide-slate-200):where(:not([class*="dark:divide-"])) > :not(:last-child) {
+      border-color: var(--color-zinc-800);
+    }
+    &:is(.from-slate-50, .from-slate-100) { --tw-gradient-from: var(--color-zinc-900); }
+    &:is(.to-slate-50, .to-slate-100) { --tw-gradient-to: var(--color-zinc-950); }
+    &:is(.from-blue-50, .from-blue-50\/80, .from-indigo-50) { --tw-gradient-from: var(--color-blue-950); }
+    &:is(.to-blue-50, .to-indigo-50, .to-indigo-50\/40) { --tw-gradient-to: var(--color-zinc-900); }
+
+    @media (hover: hover) {
+      &:is(.hover\:bg-slate-50, .hover\:bg-slate-50\/50, .hover\:bg-slate-50\/70, .hover\:bg-slate-100, .hover\:bg-slate-200):where(:not([class*="dark:hover:bg-"])):hover { background-color: var(--color-zinc-800); }
+      &:is(.hover\:bg-blue-50, .hover\:bg-blue-100):where(:not([class*="dark:hover:bg-"])):hover { background-color: var(--color-blue-950); }
+      &.hover\:bg-red-50:where(:not([class*="dark:hover:bg-"])):hover { background-color: var(--color-red-950); }
+      &:is(.hover\:text-slate-600, .hover\:text-slate-700, .hover\:text-slate-800, .hover\:text-slate-900):where(:not([class*="dark:hover:text-"])):hover { color: var(--color-zinc-100); }
+      &:is(.hover\:text-blue-600, .hover\:text-blue-700, .hover\:text-blue-800):where(:not([class*="dark:hover:text-"])):hover { color: var(--color-blue-300); }
+    }
+  }
+}
+
+.light-preview {
+  color-scheme: light;
+}
+
+.dark .react-datepicker {
+  background: var(--color-zinc-950);
+  color: var(--color-zinc-100);
+  border-color: var(--color-zinc-700);
+}
+.dark .react-datepicker__header { background: var(--color-zinc-900); border-color: var(--color-zinc-700); }
+.dark .react-datepicker :is(.react-datepicker__current-month, .react-datepicker__day-name, .react-datepicker__day, .react-datepicker__time-name, .react-datepicker-time__header) { color: var(--color-zinc-100); }
+.dark .react-datepicker :is(.react-datepicker__day--outside-month, .react-datepicker__day--disabled) { color: var(--color-zinc-400); }
+.dark .react-datepicker .react-datepicker__day:not([aria-disabled="true"]):hover { background: var(--color-zinc-800); }
+.dark .react-datepicker :is(.react-datepicker__day--selected, .react-datepicker__day--keyboard-selected) { background: var(--color-blue-800); color: white; }
+.dark .react-datepicker__time-container .react-datepicker__time { background: var(--color-zinc-950); }
+.dark .react-datepicker-popper[data-placement^="bottom"] .react-datepicker__triangle { fill: var(--color-zinc-900); color: var(--color-zinc-900); stroke: var(--color-zinc-700); }
+.dark .react-datepicker-popper[data-placement^="top"] .react-datepicker__triangle { fill: var(--color-zinc-950); color: var(--color-zinc-950); stroke: var(--color-zinc-700); }

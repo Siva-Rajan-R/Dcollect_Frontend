@@ -1,9 +1,11 @@
 import { useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2, AlertCircle } from "lucide-react"
 import { appAlert } from "@/components/ui/popup"
+import { BrandLogo } from "@/components/BrandLogo"
+import { ThemeToggle } from "@/components/ThemeProvider"
 
 export default function LoginPage() {
   const [dauthLoading, setDauthLoading] = useState(false)
@@ -60,28 +62,19 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 p-4">
-      <Card className="w-full max-w-sm rounded-2xl border border-slate-200/90 bg-white p-2 shadow-lg shadow-slate-200/50">
+    <div className="relative flex min-h-screen w-full items-center justify-center bg-linear-to-b from-slate-50 to-slate-100 p-4 dark:from-zinc-950 dark:to-black">
+      <ThemeToggle className="absolute right-4 top-4" />
+      <Card className="w-full max-w-sm rounded-2xl border border-border bg-card p-2 shadow-lg shadow-slate-200/50 dark:shadow-black/40">
         <CardHeader className="space-y-3 pb-6 text-center">
-          {/* Brand Logo */}
-          <div className="mx-auto flex items-center justify-center gap-2.5 pt-1">
-            <img
-              src="/dcollect-icon.png"
-              alt="DCollect icon"
-              className="h-10 w-10 object-contain"
-            />
-            <img
-              src="/dcollect-wordmark.png"
-              alt="DCollect"
-              className="h-6 object-contain"
-            />
+          <div className="mx-auto pt-1">
+            <BrandLogo size="large" />
           </div>
 
           <div className="space-y-1">
-            <CardTitle className="text-xl font-bold tracking-tight text-slate-900">
+            <CardTitle className="text-xl font-bold tracking-tight text-card-foreground">
               Sign in to your workspace
             </CardTitle>
-            <CardDescription className="text-xs text-slate-500">
+            <CardDescription className="text-xs">
               Access your workspace and data collection suite
             </CardDescription>
           </div>
@@ -89,11 +82,11 @@ export default function LoginPage() {
 
         <CardContent className="space-y-5 px-6 pb-6">
           {errorParam && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">Sign In Failed</p>
-                <p className="text-red-700 mt-0.5">{decodeURIComponent(errorParam)}</p>
+                <p className="mt-0.5">{decodeURIComponent(errorParam)}</p>
               </div>
             </div>
           )}
@@ -103,7 +96,7 @@ export default function LoginPage() {
             type="button"
             onClick={onDAuthLogin}
             disabled={dauthLoading}
-            className="w-full h-12 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white flex items-center justify-center gap-2 rounded-xl font-semibold shadow-md transition-all cursor-pointer text-sm"
+            className="w-full h-12 bg-[#1d4ed8] hover:bg-[#1e40af] dark:hover:bg-[#2563eb] active:scale-[0.99] text-white flex items-center justify-center gap-2 rounded-xl font-semibold shadow-md transition-all cursor-pointer text-sm"
           >
             {dauthLoading ? (
               <Loader2 className="h-4 w-4 animate-spin text-white" />
@@ -112,15 +105,15 @@ export default function LoginPage() {
           </Button>
 
           {/* Legal / Terms of Service & Privacy Policy */}
-          <p className="text-center text-[11px] leading-relaxed text-slate-400 px-2">
+          <p className="text-center text-[11px] leading-relaxed text-muted-foreground px-2">
             By signing in, you accept our{" "}
-            <a href="#terms" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+            <Link to="/terms" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
               Terms of Service
-            </a>{" "}
+            </Link>{" "}
             and{" "}
-            <a href="#privacy" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+            <Link to="/privacy" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
               Privacy Policy
-            </a>
+            </Link>
             .
           </p>
         </CardContent>

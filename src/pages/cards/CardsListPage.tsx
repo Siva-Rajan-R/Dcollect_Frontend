@@ -126,13 +126,14 @@ export default function CardsListPage() {
         setNewLastName("")
         setNewTitle("")
         setNewCompany("")
-        fetchCards()
-        setTimeout(() => window.location.reload(), 300)
+        await fetchCards()
       } else {
-        await appAlert("Failed to create Digital Business Card.", { title: "Error", variant: "error" })
+        const errData = await res.json().catch(() => ({}))
+        await appAlert(errData.detail || "Failed to create Digital Business Card.", { title: "Error", variant: "error" })
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err)
+      await appAlert(err?.message || "Network error while creating Business Card.", { title: "Error", variant: "error" })
     } finally {
       setCreating(false)
     }
@@ -141,7 +142,8 @@ export default function CardsListPage() {
   const copyToClipboard = (shortId: string, event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    const redirectUrl = `${window.location.origin.replace("5173", "8000")}/cards/r/${shortId}`
+    const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/api\/v1\/?$/, "")
+    const redirectUrl = `${apiBase || window.location.origin.replace("5173", "8000")}/cards/r/${shortId}`
     navigator.clipboard.writeText(redirectUrl)
     setCopiedId(shortId)
     setTimeout(() => setCopiedId(null), 2000)

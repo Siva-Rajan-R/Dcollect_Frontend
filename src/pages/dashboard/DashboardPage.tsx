@@ -113,7 +113,6 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-slate-900">{stat.value}</div>
-              <p className="text-xs text-slate-400 mt-1.5">Real-time workspace statistics</p>
             </CardContent>
           </Card>
         ))}

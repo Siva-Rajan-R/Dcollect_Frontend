@@ -1,8 +1,11 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, ShieldCheck } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { appAlert } from "@/components/ui/popup"
+import { BrandLogo } from "@/components/BrandLogo"
+import { ThemeToggle } from "@/components/ThemeProvider"
 
 export default function RegisterPage() {
   const [dauthLoading, setDauthLoading] = useState(false)
@@ -55,11 +58,12 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 p-4">
-      <Card className="w-full max-w-sm rounded-2xl border border-slate-200/90 bg-white p-2 shadow-lg shadow-slate-200/50">
+    <div className="theme-surface relative flex min-h-screen w-full items-center justify-center bg-linear-to-b from-slate-50 to-slate-100 p-4">
+      <ThemeToggle className="absolute right-4 top-4" />
+      <Card className="w-full max-w-sm rounded-2xl border border-border bg-card p-2 shadow-lg shadow-slate-200/50 dark:shadow-black/40">
         <CardHeader className="space-y-3 pb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-500/25">
-            <ShieldCheck className="h-6 w-6" />
+          <div className="mx-auto pt-1">
+            <BrandLogo size="large" />
           </div>
 
           <div className="space-y-1">
@@ -77,7 +81,7 @@ export default function RegisterPage() {
             type="button"
             onClick={onDAuthLogin}
             disabled={dauthLoading}
-            className="w-full h-12 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white flex items-center justify-center gap-2 rounded-xl font-semibold shadow-md transition-all cursor-pointer text-sm"
+            className="w-full h-12 bg-slate-900 hover:bg-slate-800 dark:bg-blue-700 dark:hover:bg-blue-600 active:scale-[0.99] text-white flex items-center justify-center gap-2 rounded-xl font-semibold shadow-md transition-all cursor-pointer text-sm"
           >
             {dauthLoading ? (
               <Loader2 className="h-4 w-4 animate-spin text-white" />
@@ -87,13 +91,13 @@ export default function RegisterPage() {
 
           <p className="text-center text-[11px] leading-relaxed text-slate-400 px-2">
             By signing up, you accept our{" "}
-            <a href="#terms" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+            <Link to="/terms" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
               Terms of Service
-            </a>{" "}
+            </Link>{" "}
             and{" "}
-            <a href="#privacy" onClick={(e) => e.preventDefault()} className="text-slate-600 underline underline-offset-2 hover:text-slate-900 transition-colors">
+            <Link to="/privacy" className="text-foreground underline underline-offset-2 hover:text-primary transition-colors">
               Privacy Policy
-            </a>
+            </Link>
             .
           </p>
         </CardContent>

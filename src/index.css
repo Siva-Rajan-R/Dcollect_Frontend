@@ -1,8 +1,11 @@
 @import "tailwindcss";
+@import "./theme.css";
 @config "../tailwind.config.js";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
 
@@ -34,7 +37,8 @@
     --radius: 0.5rem;
   }
 
-  .dark {
+  :root.dark {
+    color-scheme: dark;
     --background: 0 0% 0%;
     --foreground: 0 0% 98%;
 
@@ -51,7 +55,7 @@
     --secondary-foreground: 0 0% 98%;
 
     --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
+    --muted-foreground: 240 5% 72%;
 
     --accent: 240 3.7% 15.9%;
     --accent-foreground: 0 0% 98%;
@@ -60,7 +64,7 @@
     --destructive-foreground: 0 0% 98%;
 
     --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
+    --input: 240 4% 29%;
     --ring: 240 4.9% 83.9%;
   }
 }
@@ -77,12 +81,6 @@
   body {
     @apply bg-background text-foreground transition-colors duration-200;
   }
-}
-
-/* Pure Black Theme Adjustments */
-.dark body, .dark #root {
-  background-color: #000000 !important;
-  color: #f4f4f5 !important;
 }
 
 .dark .ProseMirror {

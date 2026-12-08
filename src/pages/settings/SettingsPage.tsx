@@ -1,18 +1,25 @@
-import { useEffect, useState, useRef } from "react"
-import { useNavigate } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { ThemeOptions } from "@/components/ThemeProvider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
 import { appAlert, appConfirm } from "@/components/ui/popup"
+import { companyWebsite, legalPages, supportUrl } from "@/lib/legal"
+import { version as packageVersion } from "../../../package.json"
 import { 
+  ArrowRight,
+  BookOpen,
+  Info,
+  ShieldAlert,
+  Sun,
   User, 
   Users,
   Shield, 
   LogOut, 
   Check, 
   Save, 
-  QrCode, 
   Mail, 
   Plus, 
   Trash2, 
@@ -20,49 +27,31 @@ import {
   CheckCircle2, 
   AlertCircle, 
   Loader2, 
-  Star,
-  Coins,
-  DollarSign,
-  IndianRupee,
-  Euro,
-  PoundSterling,
-  JapaneseYen
+  Star
 } from "lucide-react"
-import QRCodeStyling from "qr-code-styling"
 
-const CURRENCY_OPTIONS = [
-  { code: "USD", symbol: "$", name: "US Dollar", label: "USD ($) - US Dollar" },
-  { code: "INR", symbol: "₹", name: "Indian Rupee", label: "INR (₹) - Indian Rupee" },
-  { code: "EUR", symbol: "€", name: "Euro", label: "EUR (€) - Euro" },
-  { code: "GBP", symbol: "£", name: "British Pound", label: "GBP (£) - British Pound" },
-  { code: "CAD", symbol: "$", name: "Canadian Dollar", label: "CAD ($) - Canadian Dollar" },
-  { code: "AUD", symbol: "$", name: "Australian Dollar", label: "AUD ($) - Australian Dollar" },
-  { code: "JPY", symbol: "¥", name: "Japanese Yen", label: "JPY (¥) - Japanese Yen" },
-  { code: "AED", symbol: "AED", name: "UAE Dirham", label: "AED (د.إ) - UAE Dirham" },
-  { code: "SGD", symbol: "$", name: "Singapore Dollar", label: "SGD ($) - Singapore Dollar" }
-]
+const settingsSections = [
+  { id: "account", label: "Account & Workspace", icon: User },
+  { id: "email", label: "Email Configurations", icon: Mail },
+  { id: "appearance", label: "Appearance", icon: Sun },
+  { id: "legal", label: "Legal", icon: BookOpen },
+  { id: "about", label: "Version", icon: Info },
+  { id: "danger", label: "Danger Zone", icon: ShieldAlert },
+] as const
+
+const appVersion = import.meta.env.VITE_APP_VERSION || packageVersion
+const deletionPolicy = legalPages.find(({ id }) => id === "deletion")!
 
 export default function SettingsPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const activeSection = settingsSections.find(({ id }) => id === searchParams.get("tab")) ?? settingsSections[0]
+  const settingsTab = activeSection.id
   const [email, setEmail] = useState("")
   const [workspaceName, setWorkspaceName] = useState("")
-  const [currencyCode, setCurrencyCode] = useState("USD")
-  const [currencySymbol, setCurrencySymbol] = useState("$")
-  const [savingCurrency, setSavingCurrency] = useState(false)
-  const [currencySuccessMsg, setCurrencySuccessMsg] = useState("")
   const [loading, setLoading] = useState(true)
   const [savingWs, setSavingWs] = useState(false)
   const [successMsg, setSuccessMsg] = useState("")
-  const [settingsTab, setSettingsTab] = useState<"account" | "qr" | "email">("account")
-
-  // QR Code styling states
-  const [qrDotsColor, setQrDotsColor] = useState("#2563eb")
-  const [qrDotsType, setQrDotsType] = useState("rounded")
-  const [qrCornersColor, setQrCornersColor] = useState("#1e40af")
-  const [qrCornersType, setQrCornersType] = useState("extra-rounded")
-  const [qrBgColor, setQrBgColor] = useState("#ffffff")
-  const [savingQr, setSavingQr] = useState(false)
-  const [qrSuccessMsg, setQrSuccessMsg] = useState("")
 
   // Email delivery configurations state
   const [emailConfigs, setEmailConfigs] = useState<any[]>([])
@@ -97,7 +86,6 @@ export default function SettingsPage() {
   })
 
   const workspaceId = localStorage.getItem("workspaceId")
-  const previewQrRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     async function loadSettings() {
@@ -130,19 +118,6 @@ export default function SettingsPage() {
           if (wsRes.ok) {
             const wsData = await wsRes.json()
             setWorkspaceName(wsData.name)
-            
-            const qrSettings = wsData.settings?.qr_code || {}
-            setQrDotsColor(qrSettings.dots_color || "#2563eb")
-            setQrDotsType(qrSettings.dots_type || "rounded")
-            setQrCornersColor(qrSettings.corners_color || "#1e40af")
-            setQrCornersType(qrSettings.corners_type || "extra-rounded")
-            setQrBgColor(qrSettings.bg_color || "#ffffff")
-
-            const currSettings = wsData.settings?.currency || {}
-            if (currSettings.code) {
-              setCurrencyCode(currSettings.code)
-              setCurrencySymbol(currSettings.symbol || "$")
-            }
 
             const savedGroups = wsData.settings?.email_groups
             if (Array.isArray(savedGroups) && savedGroups.length > 0) {
@@ -348,69 +323,12 @@ export default function SettingsPage() {
     }
   }
 
-  // Live QR Code preview renderer
-  useEffect(() => {
-    if (loading) return
-    const qrCode = new QRCodeStyling({
-      width: 140,
-      height: 140,
-      type: "svg",
-      data: "https://dcollect.co",
-      dotsOptions: {
-        color: qrDotsColor,
-        type: qrDotsType as any
-      },
-      cornersSquareOptions: {
-        color: qrCornersColor,
-        type: qrCornersType as any
-      },
-      backgroundOptions: {
-        color: qrBgColor
-      }
+  const handleLogout = async () => {
+    const confirmed = await appConfirm("You’ll need to sign in again to access your workspace.", {
+      title: "Log out?",
+      confirmText: "Log out",
     })
-    
-    if (previewQrRef.current) {
-      previewQrRef.current.innerHTML = ""
-      qrCode.append(previewQrRef.current)
-    }
-  }, [qrDotsColor, qrDotsType, qrCornersColor, qrCornersType, qrBgColor, loading, settingsTab])
-
-  const handleSaveQrDesign = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!workspaceId) return
-    setSavingQr(true)
-    setQrSuccessMsg("")
-    try {
-      const token = localStorage.getItem("token")
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          settings: {
-            qr_code: {
-              dots_color: qrDotsColor,
-              dots_type: qrDotsType,
-              corners_color: qrCornersColor,
-              corners_type: qrCornersType,
-              bg_color: qrBgColor
-            }
-          }
-        })
-      })
-      if (!res.ok) throw new Error("Failed to update QR settings")
-      setQrSuccessMsg("Design updated globally for workspace QR codes!")
-    } catch (err) {
-      console.error(err)
-      await appAlert("Failed to save QR design settings.", { title: "Error", variant: "error" })
-    } finally {
-      setSavingQr(false)
-    }
-  }
-
-  const handleLogout = () => {
+    if (!confirmed) return
     localStorage.removeItem("token")
     localStorage.removeItem("workspaceId")
     navigate("/login")
@@ -421,47 +339,31 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="grid gap-6 md:grid-cols-3">
-        {/* Navigation Sidebar */}
-        <div className="space-y-1">
-          <button 
-            onClick={() => setSettingsTab("account")}
-            className={`w-full text-left px-3 py-2 text-sm font-semibold rounded-md transition-colors flex items-center gap-2 ${
-              settingsTab === "account" 
-                ? "bg-blue-50 text-blue-700" 
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 bg-transparent"
-            }`}
-          >
-            <User className="w-4 h-4" />
-            Account & Workspace
-          </button>
-          <button 
-            onClick={() => setSettingsTab("email")}
-            className={`w-full text-left px-3 py-2 text-sm font-semibold rounded-md transition-colors flex items-center gap-2 ${
-              settingsTab === "email" 
-                ? "bg-blue-50 text-blue-700" 
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 bg-transparent"
-            }`}
-          >
-            <Mail className="w-4 h-4" />
-            Email Configurations
-          </button>
-          <button 
-            onClick={() => setSettingsTab("qr")}
-            className={`w-full text-left px-3 py-2 text-sm font-semibold rounded-md transition-colors flex items-center gap-2 ${
-              settingsTab === "qr" 
-                ? "bg-blue-50 text-blue-700" 
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 bg-transparent"
-            }`}
-          >
-            <QrCode className="w-4 h-4" />
-            QR Code Settings
-          </button>
-        </div>
+    <div className="max-w-6xl">
+      <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-2 lg:grid-cols-1">
+          {settingsSections.map(({ id, label, icon: Icon }) => {
+            const params = new URLSearchParams(searchParams)
+            if (id === "account") params.delete("tab")
+            else params.set("tab", id)
+            return (
+              <Link
+                key={id}
+                to={{ search: params.toString() }}
+                aria-current={settingsTab === id ? "page" : undefined}
+                className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium transition-colors ${
+                  id === "danger"
+                    ? "text-destructive hover:bg-destructive/10 aria-[current=page]:bg-destructive/10"
+                    : "text-muted-foreground hover:bg-muted aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+                }`}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+              </Link>
+            )
+          })}
+        </nav>
 
-        {/* Settings Panel */}
-        <div className="md:col-span-2 space-y-6">
+        <section className="min-w-0 space-y-6" aria-label={activeSection.label}>
           {settingsTab === "account" && (
             <>
               {/* User Profile */}
@@ -550,130 +452,6 @@ export default function SettingsPage() {
                 </Card>
               )}
 
-              {/* Workspace Currency & Billing Settings */}
-              {workspaceId && (
-                <Card className="shadow-sm border-slate-200 bg-white">
-                  <CardHeader className="flex flex-row items-center space-x-3 pb-3">
-                    <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-                      <Coins className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-semibold">Workspace Currency & Regional Billing</CardTitle>
-                      <CardDescription>Configure the default currency for invoices, dashboard statistics, and metric icons.</CardDescription>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <form onSubmit={async (e) => {
-                      e.preventDefault()
-                      if (!workspaceId) return
-                      setSavingCurrency(true)
-                      setCurrencySuccessMsg("")
-                      try {
-                        const token = localStorage.getItem("token")
-                        const currObj = {
-                          code: currencyCode,
-                          symbol: currencySymbol,
-                          name: CURRENCY_OPTIONS.find(c => c.code === currencyCode)?.name || currencyCode
-                        }
-                        const res = await fetch(`${import.meta.env.VITE_API_URL}/workspaces/${workspaceId}`, {
-                          method: "PUT",
-                          headers: {
-                            "Content-Type": "application/json",
-                            Authorization: `Bearer ${token}`
-                          },
-                          body: JSON.stringify({
-                            name: workspaceName,
-                            settings: {
-                              currency: currObj
-                            }
-                          })
-                        })
-                        if (!res.ok) throw new Error("Failed to update currency settings")
-                        localStorage.setItem("workspaceCurrency", JSON.stringify(currObj))
-                        setCurrencySuccessMsg(`Currency updated to ${currObj.code} (${currObj.symbol})! Invoice stats & icons updated.`)
-                        window.dispatchEvent(new Event("workspaceCurrencyChanged"))
-                      } catch (err: any) {
-                        console.error(err)
-                        await appAlert(err.message || "Failed to update currency setting.", { title: "Error", variant: "error" })
-                      } finally {
-                        setSavingCurrency(false)
-                      }
-                    }} className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Default Currency</label>
-                          <CustomSelect 
-                            value={currencyCode}
-                            onChange={(val) => {
-                              setCurrencyCode(val)
-                              const found = CURRENCY_OPTIONS.find(c => c.code === val)
-                              if (found) setCurrencySymbol(found.symbol)
-                            }}
-                            options={CURRENCY_OPTIONS.map(c => ({ value: c.code, label: c.label }))}
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Currency Symbol</label>
-                          <Input 
-                            value={currencySymbol} 
-                            onChange={(e) => setCurrencySymbol(e.target.value)} 
-                            placeholder="$"
-                            className="font-mono text-sm"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Live Icon & Badge Preview */}
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-blue-100/80 text-blue-700 flex items-center justify-center shadow-xs">
-                            {currencyCode === "INR" ? (
-                              <IndianRupee className="w-5 h-5" />
-                            ) : currencyCode === "EUR" ? (
-                              <Euro className="w-5 h-5" />
-                            ) : currencyCode === "GBP" ? (
-                              <PoundSterling className="w-5 h-5" />
-                            ) : currencyCode === "JPY" ? (
-                              <JapaneseYen className="w-5 h-5" />
-                            ) : (
-                              <DollarSign className="w-5 h-5" />
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-slate-800">
-                              Active Metric Icon: {CURRENCY_OPTIONS.find(c => c.code === currencyCode)?.name || currencyCode} ({currencySymbol})
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              Dashboard Preview: <span className="font-semibold text-slate-900">{currencySymbol}3,008.50</span>
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono">
-                          {currencyCode}
-                        </span>
-                      </div>
-
-                      {currencySuccessMsg && (
-                        <p className="text-sm text-emerald-600 font-semibold flex items-center">
-                          <Check className="w-4 h-4 mr-1" /> {currencySuccessMsg}
-                        </p>
-                      )}
-
-                      <Button 
-                        type="submit" 
-                        disabled={savingCurrency} 
-                        className="bg-blue-600 hover:bg-blue-700 text-white flex items-center shadow-sm text-xs"
-                      >
-                        <Save className="w-4 h-4 mr-1.5" />
-                        {savingCurrency ? "Saving Currency..." : "Save Currency Settings"}
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Sign Out Action */}
               <Card className="shadow-sm border-slate-200 bg-white">
                 <CardHeader className="flex flex-row items-center space-x-3 pb-3">
                   <div className="p-2 bg-red-50 rounded-lg text-red-500">
@@ -695,6 +473,75 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
             </>
+          )}
+
+          {settingsTab === "appearance" && (
+            <Card className="border-border bg-card shadow-sm">
+              <CardHeader>
+                <CardTitle>Appearance</CardTitle>
+                <CardDescription>Choose how DCollect looks on this device.</CardDescription>
+              </CardHeader>
+              <CardContent><ThemeOptions /></CardContent>
+            </Card>
+          )}
+
+          {settingsTab === "legal" && (
+            <Card className="border-border bg-card shadow-sm">
+              <CardHeader>
+                <CardTitle>Legal</CardTitle>
+                <CardDescription>Read DCollect’s policies and terms.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {legalPages.map(({ path, title, description, icon: Icon }) => (
+                  <Link key={path} to={path} className="flex items-center gap-3 rounded-lg border border-border p-3 hover:bg-muted">
+                    <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{title}</span>
+                      <span className="block text-sm text-muted-foreground">{description}</span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {settingsTab === "about" && (
+            <Card className="border-border bg-card shadow-sm">
+              <CardHeader>
+                <CardTitle>Version</CardTitle>
+                <CardDescription>Application and operator information.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <dl className="divide-y divide-border text-sm">
+                  <div className="flex flex-wrap justify-between gap-2 py-3"><dt>Product</dt><dd>DCollect</dd></div>
+                  <div className="flex flex-wrap justify-between gap-2 py-3"><dt>Console version</dt><dd><code>{appVersion}</code></dd></div>
+                  <div className="flex flex-wrap justify-between gap-2 py-3">
+                    <dt>Product operator</dt>
+                    <dd><a href={companyWebsite} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">Debuggers Technologies</a></dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+
+          {settingsTab === "danger" && (
+            <Card className="border-border bg-card shadow-sm">
+              <CardHeader>
+                <CardTitle>Danger Zone</CardTitle>
+                <CardDescription>Manage permanent actions for your DCollect account.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3 rounded-lg border border-destructive/30 p-4">
+                  <h3 className="font-semibold">Delete your DCollect account</h3>
+                  <p className="text-sm text-muted-foreground">Use “DCollect account deletion” as the subject and include the email you sign in with. Review the deletion policy for details about verification and shared workspace data.</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button asChild variant="destructive"><a href={supportUrl}>Request account deletion</a></Button>
+                    <Link to={deletionPolicy.path} className="text-sm text-primary underline underline-offset-4">Read the deletion policy</Link>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {/* ── EMAIL DELIVERY CONFIGURATIONS TAB ───────────────────────── */}
@@ -1161,121 +1008,7 @@ export default function SettingsPage() {
               )}
             </div>
           )}
-
-          {/* ── QR CODE SETTINGS TAB ─────────────────────────────────────── */}
-          {settingsTab === "qr" && (
-            <Card className="shadow-sm border-slate-200 bg-white">
-              <CardHeader className="flex flex-row items-center space-x-3 pb-3">
-                <div className="p-2 bg-slate-100 rounded-lg text-slate-500">
-                  <QrCode className="w-5 h-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-base font-semibold">Workspace QR Code Style</CardTitle>
-                  <CardDescription>Default design parameters applied across all generated QR codes.</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <form onSubmit={handleSaveQrDesign} className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-                    
-                    {/* Controls */}
-                    <div className="space-y-4">
-                      {/* Dots Options */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">Dots Pattern & Color</label>
-                        <div className="flex items-center space-x-2">
-                          <input 
-                            type="color" 
-                            value={qrDotsColor}
-                            onChange={(e) => setQrDotsColor(e.target.value)}
-                            className="w-10 h-10 border border-slate-200 rounded cursor-pointer p-0"
-                          />
-                          <CustomSelect 
-                            value={qrDotsType}
-                            onChange={(val) => setQrDotsType(val)}
-                            options={[
-                              { value: "rounded", label: "Rounded Dots" },
-                              { value: "dots", label: "Circular Dots" },
-                              { value: "classy", label: "Classy Modern" },
-                              { value: "classy-rounded", label: "Classy Rounded" },
-                              { value: "square", label: "Standard Square" },
-                              { value: "extra-rounded", label: "Extra Rounded" }
-                            ]}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Corners Options */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">Corners Pattern & Color</label>
-                        <div className="flex items-center space-x-2">
-                          <input 
-                            type="color" 
-                            value={qrCornersColor}
-                            onChange={(e) => setQrCornersColor(e.target.value)}
-                            className="w-10 h-10 border border-slate-200 rounded cursor-pointer p-0"
-                          />
-                          <CustomSelect 
-                            value={qrCornersType}
-                            onChange={(val) => setQrCornersType(val)}
-                            options={[
-                              { value: "extra-rounded", label: "Smooth Rounded" },
-                              { value: "dot", label: "Single Dot" },
-                              { value: "square", label: "Sharp Square" }
-                            ]}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Background Color */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">Background Color</label>
-                        <div className="flex items-center space-x-2">
-                          <input 
-                            type="color" 
-                            value={qrBgColor}
-                            onChange={(e) => setQrBgColor(e.target.value)}
-                            className="w-10 h-10 border border-slate-200 rounded cursor-pointer p-0"
-                          />
-                          <Input 
-                            value={qrBgColor} 
-                            onChange={(e) => setQrBgColor(e.target.value)}
-                            className="text-xs font-semibold text-slate-700"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Real-time Preview */}
-                    <div className="flex flex-col items-center justify-center bg-slate-50 border border-slate-100 rounded-lg p-6 relative">
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-4">Live Design Preview</p>
-                      <div 
-                        ref={previewQrRef} 
-                        className="p-3 bg-white rounded-xl shadow-sm border border-slate-200 flex items-center justify-center"
-                      />
-                    </div>
-
-                  </div>
-
-                  {qrSuccessMsg && (
-                    <p className="text-sm text-emerald-600 font-semibold flex items-center">
-                      <Check className="w-4 h-4 mr-1" /> {qrSuccessMsg}
-                    </p>
-                  )}
-
-                  <Button 
-                    type="submit" 
-                    disabled={savingQr} 
-                    className="bg-blue-600 hover:bg-blue-700 text-white flex items-center shadow-sm"
-                  >
-                    <Save className="w-4 h-4 mr-2" />
-                    {savingQr ? "Saving..." : "Save QR Code Design"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          )}
-        </div>
+        </section>
       </div>
     </div>
   )

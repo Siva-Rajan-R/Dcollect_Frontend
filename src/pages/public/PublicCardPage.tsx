@@ -185,8 +185,8 @@ export default function PublicCardPage() {
         </div>
 
         {card.back_image_url && (
-          <p className="text-[10px] text-slate-400 tracking-wider font-semibold uppercase animate-pulse mb-6">
-            Tap card to flip and view reverse side
+          <p className="mb-6 text-xs text-slate-400">
+            Tap the card to see the back.
           </p>
         )}
 

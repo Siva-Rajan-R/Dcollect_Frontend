@@ -793,7 +793,7 @@ export default function FormDetailPage() {
                 <CardContent className="flex flex-col md:flex-row items-center justify-between gap-6">
                   <div 
                     ref={qrCodeRef}
-                    className="p-3 bg-white rounded-xl shadow-sm border border-slate-200 flex items-center justify-center shrink-0"
+                    className="light-preview p-3 bg-white rounded-xl shadow-sm border border-slate-200 flex items-center justify-center shrink-0"
                   />
                   <div className="space-y-3 w-full">
                     <div className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-3">

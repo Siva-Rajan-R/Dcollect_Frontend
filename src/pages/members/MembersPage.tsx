@@ -189,6 +189,7 @@ export default function MembersPage() {
   const [perms, setPerms] = useState<Record<string, string>>(defaultPerms("read"))
   const [inviting, setInviting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [acceptUrl, setAcceptUrl] = useState<string | null>(null)
 
@@ -242,16 +243,23 @@ export default function MembersPage() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim()) return
-    setInviting(true); setError(null); setSuccess(null); setAcceptUrl(null)
+    setInviting(true); setError(null); setWarning(null); setSuccess(null); setAcceptUrl(null)
     try {
       const res = await fetch(`${API}/invitations/workspace/${workspaceId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ email, service_permissions: perms }),
+        body: JSON.stringify({
+          email,
+          service_permissions: perms,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || "Failed to invite")
-      setSuccess("✓ Invitation link created successfully!")
+      if (data.email_sent) {
+        setSuccess(data.message || `✓ Invitation email sent to ${email}!`)
+      } else {
+        setWarning(data.message || "Invitation created, but the email could not be sent. Share the invite link below.")
+      }
       if (data.accept_url) setAcceptUrl(data.accept_url)
       setEmail(""); setPerms(defaultPerms("read"))
       fetchAll(); setTab("invitations")
@@ -266,12 +274,16 @@ export default function MembersPage() {
   }
 
   const handleResend = async (invId: string) => {
-    setError(null); setSuccess(null); setAcceptUrl(null)
+    setError(null); setWarning(null); setSuccess(null); setAcceptUrl(null)
     try {
       const res = await fetch(`${API}/invitations/${invId}/resend`, { method: "POST", headers: { Authorization: `Bearer ${token}` } })
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || "Failed to resend")
-      setSuccess("✓ New invite link generated!")
+      if (data.email_sent) {
+        setSuccess(data.message || "✓ Invitation email resent!")
+      } else {
+        setWarning(data.message || "Invitation link updated, but the email could not be sent. Share the invite link below.")
+      }
       if (data.accept_url) setAcceptUrl(data.accept_url)
       fetchAll()
     } catch (err: any) { setError(err.message) }
@@ -304,6 +316,24 @@ export default function MembersPage() {
           <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
             <XCircle className="w-4 h-4 shrink-0" />{error}
             <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-600"><XCircle className="w-4 h-4" /></button>
+          </div>
+        )}
+        {warning && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
+              <AlertCircle className="w-4 h-4 shrink-0" />{warning}
+              <button onClick={() => setWarning(null)} className="ml-auto text-amber-500 hover:text-amber-700"><XCircle className="w-4 h-4" /></button>
+            </div>
+            {acceptUrl && (
+              <div className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-xl">
+                <Info className="w-4 h-4 text-blue-600 shrink-0" />
+                <input readOnly value={acceptUrl} className="flex-1 text-xs font-mono text-slate-700 bg-transparent outline-none truncate" />
+                <button onClick={() => navigator.clipboard.writeText(acceptUrl)}
+                  className="shrink-0 text-xs font-bold text-blue-600 hover:text-blue-800 px-2.5 py-1 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
+                  Copy
+                </button>
+              </div>
+            )}
           </div>
         )}
         {success && (
@@ -500,8 +530,8 @@ export default function MembersPage() {
 
             <form onSubmit={handleInvite} className="p-4 space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">Email Address</label>
-                <input type="email" required placeholder="collaborator@example.com"
+                <label htmlFor="invite-email" className="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">Email Address</label>
+                <input id="invite-email" type="email" required placeholder="collaborator@example.com"
                   value={email} onChange={e => setEmail(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 transition" />
                 <p className="text-[10px] text-slate-400">Works for registered and new users — both receive a link to accept.</p>

@@ -26,6 +26,8 @@ import InvoiceBuilderPage from "@/pages/invoices/InvoiceBuilderPage"
 import EmailCampaignsPage from "@/pages/emails/EmailCampaignsPage"
 import CampaignComposerPage from "@/pages/emails/CampaignComposerPage"
 import AcceptInvitePage from "@/pages/public/AcceptInvitePage"
+import LegalCenter from "@/pages/legal/LegalCenter"
+import { legalPages } from "@/lib/legal"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { PopupProvider } from "@/components/ui/popup"
 
@@ -41,6 +43,9 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/auth/callback" element={<DAuthCallbackPage />} />
+          {legalPages.map(({ id, path }) => (
+            <Route key={id} path={path} element={<LegalCenter pageId={id} />} />
+          ))}
           
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
