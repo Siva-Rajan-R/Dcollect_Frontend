@@ -1,6 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import LoginPage from "@/pages/auth/LoginPage"
-import RegisterPage from "@/pages/auth/RegisterPage"
 import DAuthCallbackPage from "@/pages/auth/DAuthCallbackPage"
 import DashboardLayout from "@/layouts/DashboardLayout"
 import DashboardPage from "@/pages/dashboard/DashboardPage"
@@ -30,6 +29,7 @@ import LegalCenter from "@/pages/legal/LegalCenter"
 import { legalPages } from "@/lib/legal"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { PopupProvider } from "@/components/ui/popup"
+import { VersionUpdateNotifier } from "@/components/VersionUpdateNotifier"
 
 const queryClient = new QueryClient()
 
@@ -41,7 +41,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/signin" element={<LoginPage />} />
+          <Route path="/register" element={<LoginPage />} />
           <Route path="/auth/callback" element={<DAuthCallbackPage />} />
           {legalPages.map(({ id, path }) => (
             <Route key={id} path={path} element={<LegalCenter pageId={id} />} />
@@ -76,6 +77,7 @@ function App() {
           <Route path="/invite/accept/:token" element={<AcceptInvitePage />} />
           <Route path="/invite/accept" element={<AcceptInvitePage />} />
         </Routes>
+        <VersionUpdateNotifier />
       </BrowserRouter>
       </PopupProvider>
     </QueryClientProvider>

@@ -12,6 +12,7 @@ import {
   ArrowRight,
   BookOpen,
   Info,
+  Headphones,
   ShieldAlert,
   Sun,
   User, 
@@ -35,11 +36,12 @@ const settingsSections = [
   { id: "email", label: "Email Configurations", icon: Mail },
   { id: "appearance", label: "Appearance", icon: Sun },
   { id: "legal", label: "Legal", icon: BookOpen },
+  { id: "contact", label: "Contact", icon: Headphones },
   { id: "about", label: "Version", icon: Info },
   { id: "danger", label: "Danger Zone", icon: ShieldAlert },
 ] as const
 
-const appVersion = import.meta.env.VITE_APP_VERSION || packageVersion
+const appVersion = packageVersion
 const deletionPolicy = legalPages.find(({ id }) => id === "deletion")!
 
 export default function SettingsPage() {
@@ -502,6 +504,18 @@ export default function SettingsPage() {
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </Link>
                 ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {settingsTab === "contact" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Contact DCollect</CardTitle>
+                <CardDescription>Report an issue or ask about your workspace, integrations, or plan.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild><a href={(import.meta.env.VITE_LANDING_URL || (import.meta.env.DEV ? "http://localhost:3000/dcollect" : new URL("dcollect", companyWebsite).href)).replace(/\/+$/, "") + "/contact"}>Contact us <ArrowRight className="size-4" aria-hidden="true" /></a></Button>
               </CardContent>
             </Card>
           )}
