@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
-import { appAlert, appConfirm } from "@/components/ui/popup"
+import { usePopup } from "@/components/ui/popup"
 import { 
   Folder, 
   FolderPlus, 
@@ -39,6 +39,7 @@ import {
 } from "lucide-react"
 
 export default function AssetsPage() {
+  const { appAlert, appConfirm } = usePopup()
   const accessOptions = [
     { value: "public", label: "Public (Anyone can view)" },
     { value: "members", label: "Workspace Members (Auth required)" },
@@ -278,11 +279,16 @@ export default function AssetsPage() {
           setFolders(prev => prev.map(f => (f.id || f._id) === id ? updated : f))
           
           // Cascading access levels to child files of folder locally
-          setFiles(prev => prev.map(f => f.folder_id === id ? { ...f, access_level: editAccess } : f))
+          if (editAccess !== (selectedItem.access_level || "members")) {
+            setFiles(prev => prev.map(f => f.folder_id === id ? { ...f, access_level: editAccess } : f))
+          }
           
           if (currentFolder && (currentFolder.id || currentFolder._id) === id) {
             setCurrentFolder(updated)
           }
+        } else {
+          const error = await res.json().catch(() => null)
+          throw new Error(error?.detail || "Could not save folder settings.")
         }
       } else {
         const res = await fetch(`${import.meta.env.VITE_API_URL}/storage/attachments/${id}`, {
@@ -298,11 +304,14 @@ export default function AssetsPage() {
         if (res.ok) {
           const updated = await res.json()
           setFiles(prev => prev.map(f => (f.id || f._id) === id ? updated : f))
+        } else {
+          const error = await res.json().catch(() => null)
+          throw new Error(error?.detail || "Could not save asset access.")
         }
       }
       setIsSettingsModalOpen(false)
     } catch (err) {
-      console.error("Error updating settings:", err)
+      void appAlert(err instanceof Error ? err.message : "Could not save access settings.", { title: "Access settings", variant: "error" })
     }
   }
 
