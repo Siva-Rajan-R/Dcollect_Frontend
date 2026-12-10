@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
 import { useOutletContext } from "react-router-dom"
-import { appConfirm } from "@/components/ui/popup"
+import { usePopup } from "@/components/ui/popup"
 import {
   Users, UserPlus, Trash2, Shield, Mail, Clock, CheckCircle2,
-  XCircle, RefreshCw, Send, Info, Lock,
+  X, RefreshCw, Send, Lock,
   ChevronDown, ChevronUp, Save, AlertCircle, UserCheck
 } from "lucide-react"
 
@@ -175,9 +175,11 @@ function InlinePermEditor({ member, workspaceId, token, onDone, onClose }: {
 
 interface Member { user_id: string; name: string; email: string; role: string; joined_at: string; service_permissions: Record<string, string> }
 interface Invitation { id: string; email: string; status: string; service_permissions: Record<string, string>; invited_by_name: string; created_at: string; expires_at: string; accepted_at: string | null; email_sent: boolean; is_registered?: boolean }
+interface InvitationDelivery { email_sent: boolean; message?: string; accept_url?: string }
 
 export default function MembersPage() {
   const { setHeaderActions } = useOutletContext<any>()
+  const { appAlert, appConfirm } = usePopup()
   const [tab, setTab] = useState<"members" | "invitations">("members")
   const [members, setMembers] = useState<Member[]>([])
   const [invitations, setInvitations] = useState<Invitation[]>([])
@@ -188,17 +190,20 @@ export default function MembersPage() {
   const [email, setEmail] = useState("")
   const [perms, setPerms] = useState<Record<string, string>>(defaultPerms("read"))
   const [inviting, setInviting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [warning, setWarning] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
-  const [acceptUrl, setAcceptUrl] = useState<string | null>(null)
+  const [notification, setNotification] = useState<{ message: string; kind: "success" | "error" } | null>(null)
+
+  useEffect(() => {
+    if (!notification) return
+    const timer = window.setTimeout(() => setNotification(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [notification])
 
   const workspaceId = localStorage.getItem("workspaceId")
   const token = localStorage.getItem("token")
 
-  async function fetchAll() {
+  async function fetchAll(showLoading = true) {
     if (!workspaceId) return
-    setLoading(true)
+    if (showLoading) setLoading(true)
     try {
       const [uRes, mRes, iRes] = await Promise.all([
         fetch(`${API}/auth/me`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }),
@@ -208,7 +213,11 @@ export default function MembersPage() {
       if (uRes.ok) setCurrentUser(await uRes.json())
       if (mRes.ok) setMembers(await mRes.json())
       if (iRes.ok) setInvitations(await iRes.json())
-    } finally { setLoading(false) }
+    } catch (err) {
+      console.error("Could not refresh workspace members and invitations.", err)
+    } finally {
+      if (showLoading) setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [workspaceId])
@@ -240,10 +249,28 @@ export default function MembersPage() {
     return () => setHeaderActions(null)
   }, [tab, members.length, pendingCount, setHeaderActions])
 
+  const showInviteResult = (data: InvitationDelivery, action: "invite" | "resend") => {
+    if (data.email_sent === true) {
+      setNotification({ kind: "success", message: data.message || (action === "invite" ? "Invitation email sent." : "Invitation email resent.") })
+      return
+    }
+    const link = data.email_sent === false ? data.accept_url : undefined
+    if (link) {
+      setNotification(null)
+      void appAlert("The email could not be sent. Copy the invitation link and share it with the recipient.", {
+        title: "Invitation email failed",
+        variant: "warning",
+        copyableLink: link,
+      })
+    } else {
+      setNotification({ kind: "error", message: "The invitation email could not be sent. You can try resending it from Sent Invitations." })
+    }
+  }
+
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim()) return
-    setInviting(true); setError(null); setWarning(null); setSuccess(null); setAcceptUrl(null)
+    setInviting(true)
     try {
       const res = await fetch(`${API}/invitations/workspace/${workspaceId}`, {
         method: "POST",
@@ -255,15 +282,13 @@ export default function MembersPage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || "Failed to invite")
-      if (data.email_sent) {
-        setSuccess(data.message || `✓ Invitation email sent to ${email}!`)
-      } else {
-        setWarning(data.message || "Invitation created, but the email could not be sent. Share the invite link below.")
-      }
-      if (data.accept_url) setAcceptUrl(data.accept_url)
+      showInviteResult(data, "invite")
       setEmail(""); setPerms(defaultPerms("read"))
-      fetchAll(); setTab("invitations")
-    } catch (err: any) { setError(err.message) }
+      setTab("invitations")
+      void fetchAll(false)
+    } catch (err) {
+      setNotification({ kind: "error", message: err instanceof Error ? err.message : "Failed to create the invitation." })
+    }
     finally { setInviting(false) }
   }
 
@@ -274,19 +299,15 @@ export default function MembersPage() {
   }
 
   const handleResend = async (invId: string) => {
-    setError(null); setWarning(null); setSuccess(null); setAcceptUrl(null)
     try {
       const res = await fetch(`${API}/invitations/${invId}/resend`, { method: "POST", headers: { Authorization: `Bearer ${token}` } })
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || "Failed to resend")
-      if (data.email_sent) {
-        setSuccess(data.message || "✓ Invitation email resent!")
-      } else {
-        setWarning(data.message || "Invitation link updated, but the email could not be sent. Share the invite link below.")
-      }
-      if (data.accept_url) setAcceptUrl(data.accept_url)
-      fetchAll()
-    } catch (err: any) { setError(err.message) }
+      showInviteResult(data, "resend")
+      void fetchAll(false)
+    } catch (err) {
+      setNotification({ kind: "error", message: err instanceof Error ? err.message : "Failed to resend the invitation." })
+    }
   }
 
   const handleCancelInvite = async (invId: string) => {
@@ -311,49 +332,21 @@ export default function MembersPage() {
       {/* ── LEFT: scrollable list area ── */}
       <div className="flex-1 overflow-y-auto min-w-0 space-y-4 pr-1">
 
-        {/* Alerts */}
-        {error && (
-          <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
-            <XCircle className="w-4 h-4 shrink-0" />{error}
-            <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-600"><XCircle className="w-4 h-4" /></button>
-          </div>
-        )}
-        {warning && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
-              <AlertCircle className="w-4 h-4 shrink-0" />{warning}
-              <button onClick={() => setWarning(null)} className="ml-auto text-amber-500 hover:text-amber-700"><XCircle className="w-4 h-4" /></button>
+        <div role="status" className="pointer-events-none fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-[100] sm:right-6 sm:left-auto sm:max-w-sm">
+          {notification && (
+            <div className="pointer-events-auto flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground shadow-lg">
+              {notification.kind === "success" ? (
+                <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+              )}
+              <span className="min-w-0 break-words">{notification.message}</span>
+              <button type="button" aria-label="Dismiss notification" onClick={() => setNotification(null)} className="ml-auto shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground">
+                <X className="size-4" aria-hidden="true" />
+              </button>
             </div>
-            {acceptUrl && (
-              <div className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-xl">
-                <Info className="w-4 h-4 text-blue-600 shrink-0" />
-                <input readOnly value={acceptUrl} className="flex-1 text-xs font-mono text-slate-700 bg-transparent outline-none truncate" />
-                <button onClick={() => navigator.clipboard.writeText(acceptUrl)}
-                  className="shrink-0 text-xs font-bold text-blue-600 hover:text-blue-800 px-2.5 py-1 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
-                  Copy
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {success && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-700">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />{success}
-              <button onClick={() => setSuccess(null)} className="ml-auto text-emerald-400 hover:text-emerald-600"><XCircle className="w-4 h-4" /></button>
-            </div>
-            {acceptUrl && (
-              <div className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-xl">
-                <Info className="w-4 h-4 text-blue-600 shrink-0" />
-                <input readOnly value={acceptUrl} className="flex-1 text-xs font-mono text-slate-700 bg-transparent outline-none truncate" />
-                <button onClick={() => navigator.clipboard.writeText(acceptUrl)}
-                  className="shrink-0 text-xs font-bold text-blue-600 hover:text-blue-800 px-2.5 py-1 bg-blue-100 hover:bg-blue-200 rounded-lg transition-colors">
-                  Copy
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
 
         {/* ── MEMBERS TAB ── */}
         {tab === "members" && (

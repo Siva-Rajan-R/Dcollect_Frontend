@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react"
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { AlertTriangle, CheckCircle2, Info, AlertCircle, X, Edit3 } from "lucide-react"
@@ -12,6 +12,7 @@ export interface PopupOptions {
   placeholder?: string
   defaultValue?: string
   variant?: PopupVariant
+  copyableLink?: string
 }
 
 interface ActivePopup {
@@ -24,67 +25,88 @@ interface ActivePopup {
 type PopupHandler = (popup: ActivePopup) => void
 let globalPopupHandler: PopupHandler | null = null
 
-export function appAlert(message: string, options: PopupOptions = {}): Promise<void> {
-  return new Promise((resolve) => {
-    if (!globalPopupHandler) {
-      window.alert(message)
-      resolve()
-      return
-    }
-    globalPopupHandler({ mode: "alert", message, options, resolve })
-  })
+function createPopupActions(getHandler: () => PopupHandler | null) {
+  return {
+    appAlert(message: string, options: PopupOptions = {}): Promise<void> {
+      return new Promise((resolve) => {
+        const handler = getHandler()
+        if (handler) handler({ mode: "alert", message, options, resolve })
+        else {
+          window.alert(message)
+          resolve()
+        }
+      })
+    },
+    appConfirm(message: string, options: PopupOptions = {}): Promise<boolean> {
+      return new Promise((resolve) => {
+        const handler = getHandler()
+        if (handler) handler({ mode: "confirm", message, options: { variant: "destructive", ...options }, resolve })
+        else resolve(window.confirm(message))
+      })
+    },
+    appPrompt(message: string, options: PopupOptions = {}): Promise<string | null> {
+      return new Promise((resolve) => {
+        const handler = getHandler()
+        if (handler) handler({ mode: "prompt", message, options, resolve })
+        else resolve(window.prompt(message, options.defaultValue))
+      })
+    },
+  }
 }
 
-export function appConfirm(message: string, options: PopupOptions = {}): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (!globalPopupHandler) {
-      resolve(window.confirm(message))
-      return
-    }
-    globalPopupHandler({
-      mode: "confirm",
-      message,
-      options: { variant: "destructive", ...options },
-      resolve,
-    })
-  })
-}
-
-export function appPrompt(message: string, options: PopupOptions = {}): Promise<string | null> {
-  return new Promise((resolve) => {
-    if (!globalPopupHandler) {
-      resolve(window.prompt(message, options.defaultValue))
-      return
-    }
-    globalPopupHandler({ mode: "prompt", message, options, resolve })
-  })
-}
-
-const PopupContext = createContext({
-  appAlert,
-  appConfirm,
-  appPrompt,
-})
+export const { appAlert, appConfirm, appPrompt } = createPopupActions(() => globalPopupHandler)
+const PopupContext = createContext<ReturnType<typeof createPopupActions> | null>(null)
 
 export function usePopup() {
-  return useContext(PopupContext)
+  const actions = useContext(PopupContext)
+  if (!actions) throw new Error("usePopup requires a PopupProvider")
+  return actions
+}
+
+function CopyableLink({ url }: { url: string }) {
+  const [feedback, setFeedback] = useState("")
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setFeedback("Link copied.")
+    } catch {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+      setFeedback("Could not copy automatically. Copy the selected link manually.")
+    }
+  }
+
+  return (
+    <div className="mt-4">
+      <label className="mb-1.5 block text-sm font-medium" htmlFor="popup-invite-link">Accept invitation link</label>
+      <div className="flex gap-2">
+        <Input id="popup-invite-link" ref={inputRef} readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 font-mono text-xs" />
+        <Button type="button" variant="outline" size="sm" onClick={copyLink} className="h-9 shrink-0">Copy link</Button>
+      </div>
+      <p role="status" className="mt-1 text-xs text-muted-foreground">{feedback}</p>
+    </div>
+  )
 }
 
 export function PopupProvider({ children }: { children?: React.ReactNode }) {
   const [queue, setQueue] = useState<ActivePopup[]>([])
   const [inputValue, setInputValue] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
+  const enqueuePopup = useCallback((popup: ActivePopup) => {
+    setQueue((prev) => [...prev, popup])
+  }, [])
+  const actions = useMemo(() => createPopupActions(() => enqueuePopup), [enqueuePopup])
 
   const current = queue[0] || null
 
   useEffect(() => {
-    globalPopupHandler = (popup: ActivePopup) => {
-      setQueue((prev) => [...prev, popup])
-    }
+    globalPopupHandler = enqueuePopup
     return () => {
-      globalPopupHandler = null
+      if (globalPopupHandler === enqueuePopup) globalPopupHandler = null
     }
-  }, [])
+  }, [enqueuePopup])
 
   useEffect(() => {
     if (current?.mode === "prompt") {
@@ -151,7 +173,7 @@ export function PopupProvider({ children }: { children?: React.ReactNode }) {
   }
 
   return (
-    <PopupContext.Provider value={{ appAlert, appConfirm, appPrompt }}>
+    <PopupContext.Provider value={actions}>
       {children}
       {current && (() => {
         const cfg = getVariantConfig(current.mode, current.options.variant)
@@ -172,6 +194,9 @@ export function PopupProvider({ children }: { children?: React.ReactNode }) {
             }}
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="app-popup-title"
               className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
@@ -182,11 +207,12 @@ export function PopupProvider({ children }: { children?: React.ReactNode }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-base font-bold text-slate-900 dark:text-zinc-100">
+                      <h3 id="app-popup-title" className="text-base font-bold text-slate-900 dark:text-zinc-100">
                         {title}
                       </h3>
                       <button
                         type="button"
+                        aria-label="Close dialog"
                         onClick={() => {
                           if (current.mode === "alert") closeCurrent(undefined)
                           else if (current.mode === "confirm") closeCurrent(false)
@@ -202,6 +228,10 @@ export function PopupProvider({ children }: { children?: React.ReactNode }) {
                     </p>
                   </div>
                 </div>
+
+                {current.options.copyableLink && (
+                  <CopyableLink key={current.options.copyableLink} url={current.options.copyableLink} />
+                )}
 
                 {current.mode === "prompt" && (
                   <form
